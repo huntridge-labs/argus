@@ -17,7 +17,11 @@ Regression locks for two defects that broke the nightly GHCR Cleanup job:
 
 from __future__ import annotations
 
+import base64
+import io
+import json
 import subprocess
+import urllib.error
 
 import pytest
 
@@ -391,3 +395,140 @@ class TestReferencedDigests:
             "o", "p", {"r"}, lambda o, p, d: refs.get(d, [])
         )
         assert found == {"a", "b", "r"}
+
+
+# --------------------------------------------------------------------- #
+# Registry and CLI plumbing                                             #
+# --------------------------------------------------------------------- #
+
+
+class _FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def _fake_urlopen(bodies, seen):
+    """urlopen stand-in: returns each body in turn, records each request."""
+    queue = list(bodies)
+
+    def urlopen(request, timeout):
+        seen.append(request)
+        body = queue.pop(0)
+        if isinstance(body, Exception):
+            raise body
+        return _FakeResponse(json.dumps(body).encode())
+
+    return urlopen
+
+
+class TestFetchChildDigests:
+    def test_returns_index_children(self, monkeypatch):
+        monkeypatch.setenv("GH_TOKEN", "t0ken")
+        seen = []
+        index = {"manifests": [{"digest": DIGEST_A}, {"digest": DIGEST_B}]}
+        monkeypatch.setattr(
+            prune.urllib.request, "urlopen",
+            _fake_urlopen([{"token": "bearer-x"}, index], seen),
+        )
+
+        assert prune.fetch_child_digests("Huntridge-Labs", "argus/cli", "sha256:r") == [
+            DIGEST_A, DIGEST_B,
+        ]
+        token_request, manifest_request = seen
+        assert "scope=repository:huntridge-labs/argus/cli:pull" in token_request.full_url
+        assert token_request.get_header("Authorization") == (
+            "Basic " + base64.b64encode(b"token:t0ken").decode()
+        )
+        assert manifest_request.full_url == (
+            "https://ghcr.io/v2/huntridge-labs/argus/cli/manifests/sha256:r"
+        )
+        assert manifest_request.get_header("Authorization") == "Bearer bearer-x"
+        assert "oci.image.index" in manifest_request.get_header("Accept")
+
+    def test_plain_image_has_no_children(self, monkeypatch):
+        monkeypatch.setenv("GH_TOKEN", "t")
+        monkeypatch.setattr(
+            prune.urllib.request, "urlopen",
+            _fake_urlopen([{"token": "b"}, {"layers": []}], []),
+        )
+        assert prune.fetch_child_digests("o", "p", "sha256:x") == []
+
+    def test_falls_back_to_github_token(self, monkeypatch):
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+        monkeypatch.setenv("GITHUB_TOKEN", "gha")
+        seen = []
+        monkeypatch.setattr(
+            prune.urllib.request, "urlopen",
+            _fake_urlopen([{"token": "b"}, {}], seen),
+        )
+        prune.fetch_child_digests("o", "p", "sha256:x")
+        assert seen[0].get_header("Authorization") == (
+            "Basic " + base64.b64encode(b"token:gha").decode()
+        )
+
+    def test_no_token_refuses(self, monkeypatch):
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        with pytest.raises(prune.ReferenceResolutionError, match="no GH_TOKEN"):
+            prune.fetch_child_digests("o", "p", "sha256:x")
+
+    @pytest.mark.parametrize(
+        "bodies",
+        [
+            [urllib.error.URLError("down")],
+            [{"token": "b"}, urllib.error.HTTPError("u", 401, "nope", {}, None)],
+            [{"no-token-key": 1}],
+            [{"token": "b"}, TimeoutError("slow")],
+        ],
+        ids=["token-unreachable", "manifest-401", "token-missing", "timeout"],
+    )
+    def test_registry_failures_become_resolution_errors(self, monkeypatch, bodies):
+        monkeypatch.setenv("GH_TOKEN", "t")
+        monkeypatch.setattr(
+            prune.urllib.request, "urlopen", _fake_urlopen(bodies, [])
+        )
+        with pytest.raises(prune.ReferenceResolutionError):
+            prune.fetch_child_digests("o", "p", "sha256:x")
+
+
+class TestGhJson:
+    def test_paginates_and_parses(self, monkeypatch):
+        calls = []
+
+        def check_output(cmd, text):
+            calls.append(cmd)
+            return '[{"id": 1}]'
+
+        monkeypatch.setattr(prune.subprocess, "check_output", check_output)
+        assert prune.gh_json(["orgs/o/packages"]) == [{"id": 1}]
+        assert calls == [["gh", "api", "--paginate", "orgs/o/packages"]]
+
+
+class TestMain:
+    def test_prunes_each_package_and_reports_total(self, monkeypatch, capsys):
+        calls = []
+
+        def fake_prune(org, package, keep_days, dry_run):
+            calls.append((org, package, keep_days, dry_run))
+            return 2
+
+        monkeypatch.setattr(prune, "prune", fake_prune)
+        monkeypatch.setattr(
+            prune.sys, "argv",
+            ["prune", "--org", "o", "--keep-days", "7", "--dry-run", "a/x", "a/y"],
+        )
+
+        assert prune.main() == 0
+        assert calls == [("o", "a/x", 7, True), ("o", "a/y", 7, True)]
+        out = capsys.readouterr().out
+        assert "a/x: 2 version(s) would be deleted" in out
+        assert "TOTAL: 4" in out
+
+    def test_live_run_says_deleted(self, monkeypatch, capsys):
+        monkeypatch.setattr(prune, "prune", lambda *a: 1)
+        monkeypatch.setattr(prune.sys, "argv", ["prune", "--org", "o", "a/x"])
+        prune.main()
+        assert "a/x: 1 version(s) deleted" in capsys.readouterr().out
