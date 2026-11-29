@@ -9,6 +9,12 @@ on:
       - main
   workflow_dispatch:  # Allow manual triggering
 
+# A new push to a PR branch cancels that PR's older in-progress run.
+# Runs on main are never cancelled (cancel-in-progress is PR-only).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   aicac:
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):')
