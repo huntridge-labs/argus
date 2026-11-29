@@ -6,6 +6,9 @@ on:
       - main
   pull_request:
     # Run on PRs to any branch
+  schedule:
+    # Nightly full-matrix backstop. PRs only run the oldest and newest Python.
+    - cron: '17 6 * * *'
 
 permissions:
   contents: read
@@ -23,7 +26,10 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ['3.11', '3.12', '3.13', '3.14', '3.15']
+        # PRs run only the oldest and newest supported Python to save runner
+        # time. Pushes to main, the nightly schedule and anything else run all
+        # five. Keep 3.11 (requires-python floor) and 3.15 (newest) in the PR set.
+        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.11","3.15"]' || '["3.11","3.12","3.13","3.14","3.15"]') }}
 
     steps:
       - name: Checkout code
@@ -72,7 +78,7 @@ jobs:
         run: pytest
 
       - name: Run E2E tests (slow, Docker-dependent)
-        if: matrix.python-version == '3.13'
+        if: matrix.python-version == '3.15'
         # Container-invocation smoke (test_container_smoke.py) is excluded
         # here — it has a dedicated, blocking, changed-scanner-scoped job
         # (container-smoke.yml). Running it here too would re-pull every
@@ -83,11 +89,11 @@ jobs:
         run: pytest -m slow --no-cov -q --ignore=argus/tests/test_container_smoke.py || true
 
       - name: Check version reference coverage
-        if: matrix.python-version == '3.13'
+        if: matrix.python-version == '3.15'
         run: python -m scripts.ci.check_version_refs
 
       - name: Check CLI docs are up to date
-        if: matrix.python-version == '3.13'
+        if: matrix.python-version == '3.15'
         run: python -m scripts.ci.check_cli_docs
 
       # --tolerate-registry-errors: a bad pin still fails, but anonymous
@@ -95,7 +101,7 @@ jobs:
       # release.yml deliberately runs WITHOUT the flag, so nothing ships
       # unverified.
       - name: Check container image manifests
-        if: matrix.python-version == '3.13'
+        if: matrix.python-version == '3.15'
         run: python -m scripts.ci.check_container_images --tolerate-registry-errors
 
       # Offline and deterministic: only asserts the two places we pin the same
@@ -103,19 +109,19 @@ jobs:
       # schedule in tool-currency.yml instead, so an upstream release can never
       # redden main on its own.
       - name: Check dual-pinned tool versions agree
-        if: matrix.python-version == '3.13'
+        if: matrix.python-version == '3.15'
         run: python scripts/ci/check_tool_currency.py --consistency-only
 
       - name: Check .ai/ files are in sync with the SDK
-        if: matrix.python-version == '3.13'
+        if: matrix.python-version == '3.15'
         run: python -m scripts.ci.check_architecture_sync
 
       - name: Check .ai/index.yaml is up to date
-        if: matrix.python-version == '3.13'
+        if: matrix.python-version == '3.15'
         run: python -m scripts.ci.check_ai_index
 
       - name: Check version references match version.yaml
-        if: matrix.python-version == '3.13'
+        if: matrix.python-version == '3.15'
         run: python -m scripts.ci.check_version_drift
 
       - name: Check for dead fixtures
