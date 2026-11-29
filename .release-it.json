@@ -107,7 +107,7 @@
             "*.md"
           ],
           "search": {
-            "pattern": "(huntridge-labs/argus/\\.github/actions/[^@]+)@[^\\s]+",
+            "pattern": "(huntridge-labs/argus/\\.github/actions/[^@]+)@[^\\s'\"`<>()\\[\\]]+",
             "flags": "g"
           },
           "replace": "${1}@{{version}}"
@@ -121,7 +121,7 @@
             "*.md"
           ],
           "search": {
-            "pattern": "(huntridge-labs/argus/\\.github/workflows/[\\w-]+\\.yml)@[^\\s]+",
+            "pattern": "(huntridge-labs/argus/\\.github/workflows/[\\w-]+\\.yml)@[^\\s'\"`<>()\\[\\]]+",
             "flags": "g"
           },
           "replace": "${1}@{{version}}"
