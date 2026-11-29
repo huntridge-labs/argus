@@ -1,11 +1,9 @@
 name: Unit Tests
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
     # Run on PRs to any branch
+  merge_group:
   schedule:
     # Nightly full-matrix backstop. PRs only run the oldest and newest Python.
     - cron: '17 6 * * *'
@@ -21,14 +19,13 @@ concurrency:
 
 jobs:
   unit-tests:
-    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):')
     name: Unit Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
         # PRs run only the oldest and newest supported Python to save runner
-        # time. Pushes to main, the nightly schedule and anything else run all
-        # five. Keep 3.11 (requires-python floor) and 3.15 (newest) in the PR set.
+        # time. The merge queue and the nightly schedule run all five.
+        # Keep 3.11 (requires-python floor) and 3.15 (newest) in the PR set.
         python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.11","3.15"]' || '["3.11","3.12","3.13","3.14","3.15"]') }}
 
     steps:

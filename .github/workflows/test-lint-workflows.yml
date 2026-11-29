@@ -10,11 +10,6 @@ on:
       - '.github/workflows/**'
       - '.github/actions/**'
       - '.github/actionlint.yaml'
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/**'
-      - '.github/actions/**'
   workflow_dispatch:
 
 permissions:
