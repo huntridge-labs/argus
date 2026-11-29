@@ -749,7 +749,7 @@ data_flow:
       detail: Same reporter pipeline as source scans, ending in argus-results.json.
   - id: composite-action
     name: Composite action
-    entrypoint: 'uses: huntridge-labs/argus/.github/actions/scanner-<name>@1.15.1-rc.0
+    entrypoint: 'uses: huntridge-labs/argus/.github/actions/scanner-<name>@<tag>'
     adrs:
     - ADR-013
     - ADR-021
