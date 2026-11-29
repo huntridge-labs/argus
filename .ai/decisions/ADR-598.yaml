@@ -1,7 +1,7 @@
 id: ADR-598
 title: "Build images on merge to main, promote them at release"
 date: '2026-11-29'
-status: proposed
+status: accepted
 context: |-
   The Release workflow builds all five images (cli, scanner-bandit,
   scanner-opengrep, scanner-supply-chain, scanner-mumps) for amd64 and arm64
