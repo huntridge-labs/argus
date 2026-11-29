@@ -52,8 +52,12 @@ class OpengrepScanner:
         return shutil.which("opengrep") is not None
 
     def install_command(self) -> str | None:
-        """Return install command for OpenGrep."""
-        return "pip install opengrep"
+        """Return install command for OpenGrep.
+
+        Opengrep has no pip package; upstream ships a native binary and
+        this install script.
+        """
+        return "curl -fsSL https://raw.githubusercontent.com/opengrep/opengrep/main/install.sh | bash"
 
     def tool_version(self) -> str | None:
         """Return the installed OpenGrep version, or None if not available."""

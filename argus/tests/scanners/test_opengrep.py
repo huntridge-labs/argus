@@ -56,7 +56,8 @@ class TestOpengrepScannerMeta:
     def test_install_command(self):
         cmd = OpengrepScanner().install_command()
         assert cmd is not None
-        assert "opengrep" in cmd
+        assert "opengrep/opengrep" in cmd
+        assert "pip install" not in cmd  # there is no opengrep package on PyPI
 
 
 class TestOpengrepExecution:
