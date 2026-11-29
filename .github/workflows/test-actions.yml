@@ -824,7 +824,7 @@ jobs:
   test-zap:
     name: DAST / zap
     runs-on: ubuntu-latest
-    if: (github.event_name == 'pull_request' || github.event_name == 'push' || inputs.test_group == 'all') && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):'))
+    if: (github.event_name == 'pull_request' || github.event_name == 'merge_group' || inputs.test_group == 'all') && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):'))
     timeout-minutes: 25
 
     services:
@@ -883,7 +883,7 @@ jobs:
   test-clamav:
     name: Malware / clamav
     runs-on: ubuntu-latest
-    if: (github.event_name == 'pull_request' || github.event_name == 'push' || inputs.test_group == 'all') && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):'))
+    if: (github.event_name == 'pull_request' || github.event_name == 'merge_group' || inputs.test_group == 'all') && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):'))
     timeout-minutes: 20
 
     steps:
