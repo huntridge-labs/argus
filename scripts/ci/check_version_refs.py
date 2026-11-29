@@ -34,10 +34,11 @@ IGNORE_MARKER = 'release-it-ignore'
 
 # Patterns that represent version references in this repo
 VERSION_REF_PATTERNS = [
-    # huntridge-labs/argus/.github/actions/<name>@<ref>
-    re.compile(r'huntridge-labs/argus/\.github/actions/[^@\s]+@[^\s\'"]+'),
+    # huntridge-labs/argus/.github/actions/<name>@<ref>. A placeholder ref
+    # like @<tag> is not a version, so (?!<) skips it.
+    re.compile(r'huntridge-labs/argus/\.github/actions/[^@\s]+@(?!<)[^\s\'"]+'),
     # huntridge-labs/argus/.github/workflows/<name>.yml@<ref>
-    re.compile(r'huntridge-labs/argus/\.github/workflows/[\w-]+\.yml@[^\s\'"]+'),
+    re.compile(r'huntridge-labs/argus/\.github/workflows/[\w-]+\.yml@(?!<)[^\s\'"]+'),
     # raw.githubusercontent.com/huntridge-labs/argus/<ref>/.github/
     re.compile(r'raw\.githubusercontent\.com/huntridge-labs/argus/[^/]+/\.github/'),
     # HRL_REF fallback: || '<ref>'

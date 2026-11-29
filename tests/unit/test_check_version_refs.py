@@ -52,6 +52,12 @@ class TestExpandBraces:
 class TestFindVersionRefs:
     """Tests for find_version_refs() scanning temp file trees."""
 
+    def test_skips_placeholder_ref(self, tmp_path):
+        """A placeholder like @<tag> is documentation, not a version to bump."""
+        doc = tmp_path / "doc.yaml"
+        doc.write_text("x: 'uses: huntridge-labs/argus/.github/actions/scanner-<name>@<tag>'\n")
+        assert find_version_refs(tmp_path) == []
+
     def test_finds_action_ref(self, tmp_path):
         """Detects huntridge-labs/argus/.github/actions/<name>@<version> refs."""
         workflow = tmp_path / "workflow.yml"
@@ -392,7 +398,7 @@ class TestReleaseBumpKeepsYamlValid:
             try:
                 list(yaml.safe_load_all(path.read_text(encoding='utf-8')))
             except yaml.YAMLError:
-                continue  # already unparseable before the bump; not this test's job
+                continue  # already unparsable before the bump; not this test's job
             try:
                 list(yaml.safe_load_all(text))
             except yaml.YAMLError as exc:
