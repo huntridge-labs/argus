@@ -106,6 +106,8 @@ push to main (non-chore-release commit)  OR  workflow_dispatch dryRun=false
              1. tests
              2. require the Build Images run for this commit, read each
                 image's sha-<12> digest → $GITHUB_ENV (no build here)
+             2b. work out the version release-it will cut and add one layer
+                 to the CLI image with it (stamped argus/__init__.py)
              3. release-it bump
                 ├── regex-bumper updates argus/containers.py version segment
                 └── after:bump hook pins <version>@sha256:<digest>
@@ -117,7 +119,9 @@ push to main (non-chore-release commit)  OR  workflow_dispatch dryRun=false
              9. write GitHub Step Summary
 ```
 
-If step 2 fails, nothing publishes. If release-it (step 3) determines no commits warrant a release, steps 5–9 skip and the `sha-<12>` tags stay as they were (cleaned up by `.github/workflows/ghcr-prune.yml`).
+Step 2b exists because a re-tag can't change the CLI image, which would keep reporting the version it was built at (#596). `docker/Dockerfile.cli-version` is `FROM cli@<digest>` plus a `COPY` of `argus/__init__.py` with the new `__version__`, with no `RUN`, so nothing is emulated and every other layer is what main ran. The step builds both platforms, checks each is the base image plus exactly one layer, checks `docker run <image> --version` prints `argus <version>`, and points the CLI digest at the result. If release-it later cuts a different version than it predicted, the run warns.
+
+If step 2 or 2b fails, nothing publishes. If release-it (step 3) determines no commits warrant a release, steps 5–9 skip and the `sha-<12>` tags stay as they were (cleaned up by `.github/workflows/ghcr-prune.yml`).
 
 ## Release Preview Options
 

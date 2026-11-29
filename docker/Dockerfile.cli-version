@@ -1,0 +1,13 @@
+# One layer on top of the tested CLI image: only the stamped argus/__init__.py.
+#
+# The release promotes the CLI image main already built, which still says
+# the previous version (#596). This adds the version the release is cutting
+# without a rebuild. There is no RUN, so nothing runs under emulation and
+# every other layer is byte-for-byte the image main ran (ADR-598).
+#
+# The build context is a directory holding only the generated
+# argus/__init__.py (scripts/ci/cli_version_layer.py).
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+COPY argus/__init__.py /opt/argus/argus/__init__.py
