@@ -456,6 +456,18 @@ workflows:
     - The draft is published last (gh release edit --draft=false). The repo has immutable releases on, so a
       published release refuses new assets; a failed run leaves a draft, never a locked half-finished release
     - Build-id (:build-<sha>) tags age out nightly via .github/workflows/ghcr-prune.yml
+  build_images:
+    description: Build the release images on every push to main; the release promotes them (ADR-598)
+    ci_workflow: .github/workflows/build-images.yml
+    command: 'gh workflow run build-images.yml --ref <branch>  # builds every image for any branch, never releases'
+    what_happens:
+    - 'changes job: scripts/ci/image_changes.py picks the images whose Dockerfile, COPY inputs or the build
+      script changed since the previous main commit; no previous commit or no sha- tag for it means rebuild'
+    - 'build-amd64 (ubuntu-latest) and build-arm64 (ubuntu-24.04-arm) build those images natively, push by
+      digest, no cache (scripts/ci/release_images.py build)'
+    - 'index job: new index tagged sha-<12> for rebuilt images, previous index re-tagged for the rest;
+      every index must hold exactly linux/amd64 + linux/arm64'
+    - No id-token, attestation or cosign access; the chore(release) commit is skipped
   verify_image_sbom:
     description: Verify the signed CycloneDX SBOM of a released argus image (ADR-489)
     command: gh attestation verify oci://ghcr.io/huntridge-labs/argus/<image>:<version> --repo huntridge-labs/argus

@@ -1,0 +1,203 @@
+# Build the release images when code merges (ADR-598).
+#
+# Every push to main (except the release commit) builds the images whose
+# inputs changed, natively per architecture, and tags every image
+# ``sha-<12 char commit>`` so each main commit has a full set. The Release
+# workflow later promotes those exact images instead of building its own.
+#
+#   changes ─┬─► build-amd64 (ubuntu-latest)    ─┐
+#            └─► build-arm64 (ubuntu-24.04-arm) ─┴─► index
+#
+# - changes: which images' inputs changed since the previous main commit
+#   (scripts/ci/image_changes.py).
+# - build-*: build the changed images for one platform on a runner of that
+#   platform and push them by digest, no tag, no cache.
+# - index: join the two platforms into one multi-arch index per rebuilt
+#   image and tag it ``sha-<12>``. Unchanged images get the same tag on
+#   their previous index (a re-tag, no rebuild). Every index is checked to
+#   hold exactly linux/amd64 and linux/arm64.
+#
+# This workflow only pushes unsigned digests and ``sha-`` tags. It has no
+# id-token, attestation or cosign access: signing, attesting and version
+# tags stay in the Release workflow behind the ``prod`` environment.
+#
+# Run it by hand (Actions -> Build Images -> Run workflow) to build every
+# image for any branch. A manual run has no previous commit, so it
+# rebuilds everything.
+
+name: Build Images
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Every main commit needs its full set, so a running build is never cancelled.
+# GitHub still keeps only the newest waiting run; a commit that gets skipped
+# that way is covered by the next run, which finds no tag for it and rebuilds.
+concurrency:
+  group: build-images
+  cancel-in-progress: false
+
+env:
+  IMAGE_REGISTRY: ghcr.io/huntridge-labs/argus
+
+jobs:
+  changes:
+    name: Which images changed
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore(release):') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      rebuild: ${{ steps.plan.outputs.rebuild }}
+      previous: ${{ steps.plan.outputs.previous }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Decide which images to build
+        id: plan
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: >-
+          python3 -m scripts.ci.image_changes
+          --registry "${IMAGE_REGISTRY}"
+          --sha "${COMMIT_SHA}"
+          --before "${BEFORE_SHA}"
+
+  build-amd64:
+    name: Build images (linux/amd64)
+    needs: changes
+    if: ${{ needs.changes.outputs.rebuild != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write       # push by digest to GHCR
+    outputs:
+      digests: ${{ steps.build.outputs.digests }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build and push by digest (linux/amd64)
+        id: build
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          IMAGES: ${{ needs.changes.outputs.rebuild }}
+        run: >-
+          python3 -m scripts.ci.release_images build
+          --platform linux/amd64
+          --images "${IMAGES}"
+          --registry "${IMAGE_REGISTRY}"
+          --commit "${COMMIT_SHA}"
+          --repo "${REPO}"
+
+  # Same as build-amd64, on a native arm64 runner.
+  build-arm64:
+    name: Build images (linux/arm64)
+    needs: changes
+    if: ${{ needs.changes.outputs.rebuild != '[]' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write       # push by digest to GHCR
+    outputs:
+      digests: ${{ steps.build.outputs.digests }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build and push by digest (linux/arm64)
+        id: build
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          IMAGES: ${{ needs.changes.outputs.rebuild }}
+        run: >-
+          python3 -m scripts.ci.release_images build
+          --platform linux/arm64
+          --images "${IMAGES}"
+          --registry "${IMAGE_REGISTRY}"
+          --commit "${COMMIT_SHA}"
+          --repo "${REPO}"
+
+  # Runs when the builds passed or were skipped (nothing to rebuild), so an
+  # all-unchanged commit still gets its sha- tags.
+  index:
+    name: Tag images sha-<commit>
+    needs: [changes, build-amd64, build-arm64]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write       # imagetools create pushes the index + tag
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create and verify each index
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          PREVIOUS_SHA: ${{ needs.changes.outputs.previous }}
+          IMAGES: ${{ needs.changes.outputs.rebuild }}
+          AMD64_DIGESTS: ${{ needs.build-amd64.outputs.digests }}
+          ARM64_DIGESTS: ${{ needs.build-arm64.outputs.digests }}
+        run: >-
+          python3 -m scripts.ci.release_images assemble
+          --registry "${IMAGE_REGISTRY}"
+          --commit "${COMMIT_SHA}"
+          --previous-commit "${PREVIOUS_SHA}"
+          --images "${IMAGES}"
+          --amd64 "${AMD64_DIGESTS}"
+          --arm64 "${ARM64_DIGESTS}"

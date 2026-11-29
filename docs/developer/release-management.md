@@ -22,6 +22,18 @@ The release system automatically:
 
 All of the above happens inside a **single** `release` job — the container build is a step earlier in the same job, so a build failure stops the pipeline before anything is tagged or published.
 
+## Merge-time image build
+
+Images are built when code merges, not when it releases (ADR-598). The **Build Images** workflow (`.github/workflows/build-images.yml`) runs on every push to `main` except the `chore(release):` commit:
+
+- It rebuilds the images whose inputs changed since the previous main commit: the image's Dockerfile, every path that Dockerfile `COPY`s, or the workflow and build script. `scripts/ci/image_changes.py` makes that call. No previous commit, or no `sha-<12>` tag for it, rebuilds everything.
+- Each rebuilt image is built natively on `ubuntu-latest` (amd64) and `ubuntu-24.04-arm` (arm64), pushed by digest with no cache, then joined into one multi-arch index tagged `sha-<first 12 chars of the commit>`.
+- Unchanged images get the new `sha-<12>` tag on their previous index (a re-tag, no rebuild), so every main commit has a full set.
+- Every index is checked to hold exactly linux/amd64 and linux/arm64.
+- The workflow can push digests and `sha-` tags only. It never signs, attests or tags a version.
+
+Run it by hand (Actions, Build Images, Run workflow) to build every image for any branch.
+
 ## Configuration
 
 ### Prerequisites
