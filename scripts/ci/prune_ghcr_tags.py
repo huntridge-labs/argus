@@ -1,17 +1,24 @@
-"""Prune non-semver GHCR tags older than ``--keep-days`` days.
+"""Prune old GHCR tags and leftover untagged versions.
 
 Kept regardless of age:
   - Semver tags: ``1.0.0``, ``1.0.0-rc.1``, ``1.0.0-beta.2``
   - The ``latest`` tag
-  - Untagged digests (typically manifest-list children; deleting them
-    would orphan the parent multi-arch manifest)
+  - Any version that also carries one of the tags above, even if it has a
+    ``sha-<commit>`` tag too (merge builds tag every image that way and a
+    release re-tags the same digest)
   - Cosign artifacts (``sha256-<subject>``, optionally suffixed ``.sig`` /
-    ``.att`` / ``.sbom``) whose subject image is itself being kept — those
-    are the signature and attestation for a live release, and deleting them
-    breaks ``cosign verify`` for anyone pulling that tag
+    ``.att`` / ``.sbom``) whose subject image is itself being kept
+  - Anything younger than ``--keep-days``
+  - Untagged versions that a kept version references. A multi-arch index
+    lists its per-platform and attestation manifests by digest, and deleting
+    one of those breaks the index.
 
-Deleted: anything else older than the cutoff. Examples in our usage:
-``build-<sha>``, ``pr-<n>``, ``main-<sha>``, ``test-*``.
+Deleted: tagged versions older than the cutoff that are not kept (``sha-*``,
+``build-<sha>``, ``pr-<n>``, ...), and untagged versions older than the
+cutoff that no kept version references.
+
+References are read from the registry (``ghcr.io/v2``). If that fails for a
+package, no untagged version of that package is deleted and the run says so.
 
 Uses the GitHub CLI for auth — caller exports ``GH_TOKEN`` with
 ``packages: write`` permission on the org. The ``GITHUB_TOKEN``
@@ -28,12 +35,28 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import json
 import re
+import os
 import subprocess
 import sys
+import urllib.error
+import urllib.request
+from collections.abc import Callable
 from urllib.parse import quote
+
+REGISTRY = "ghcr.io"
+MANIFEST_ACCEPT = ", ".join(
+    [
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.oci.image.manifest.v1+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+        "application/vnd.docker.distribution.manifest.v2+json",
+    ]
+)
+HTTP_TIMEOUT_SECONDS = 30
 
 # Permissive semver matcher: ``MAJOR.MINOR.PATCH`` with an optional
 # pre-release tail (``-rc.1``, ``-beta.2``, ``-alpha``, etc.). Build
@@ -94,25 +117,83 @@ def cosign_subject(tags: list[str]) -> str | None:
     return None
 
 
+class ReferenceResolutionError(RuntimeError):
+    """The registry could not tell us what a kept manifest references."""
+
+
+def _registry_token(repository: str, gh_token: str) -> str:
+    request = urllib.request.Request(
+        f"https://{REGISTRY}/token?service={REGISTRY}"
+        f"&scope=repository:{quote(repository, safe='/')}:pull"
+    )
+    basic = base64.b64encode(f"token:{gh_token}".encode()).decode()
+    request.add_header("Authorization", f"Basic {basic}")
+    with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as resp:
+        return json.load(resp)["token"]
+
+
+def fetch_child_digests(org: str, package: str, digest: str) -> list[str]:
+    """Return the digests a manifest references (empty for a plain image).
+
+    Raises ReferenceResolutionError on any failure so the caller can refuse to delete.
+    """
+    repository = f"{org}/{package}".lower()
+    gh_token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if not gh_token:
+        raise ReferenceResolutionError("no GH_TOKEN available for the registry")
+    try:
+        bearer = _registry_token(repository, gh_token)
+        request = urllib.request.Request(
+            f"https://{REGISTRY}/v2/{repository}/manifests/{digest}"
+        )
+        request.add_header("Authorization", f"Bearer {bearer}")
+        request.add_header("Accept", MANIFEST_ACCEPT)
+        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as resp:
+            manifest = json.load(resp)
+    except (urllib.error.URLError, OSError, ValueError, KeyError) as exc:
+        raise ReferenceResolutionError(f"{digest}: {exc}") from exc
+    return [m["digest"] for m in manifest.get("manifests", [])]
+
+
+def referenced_digests(
+    org: str,
+    package: str,
+    roots: set[str],
+    resolver: Callable[[str, str, str], list[str]],
+) -> set[str]:
+    """Every digest reachable from ``roots`` through index manifests."""
+    seen: set[str] = set()
+    pending = list(roots)
+    while pending:
+        digest = pending.pop()
+        for child in resolver(org, package, digest):
+            if child not in seen:
+                seen.add(child)
+                pending.append(child)
+    return seen
+
+
 def is_keeper(tags: list[str]) -> bool:
     """Return True when any tag on this version pins it as a semver release."""
-    if not tags:
-        # Untagged digests are often manifest-list children of a
-        # multi-arch image — deleting them silently breaks the parent.
-        return True
     return any(t in KEEP_ALWAYS or SEMVER_RE.match(t) for t in tags)
 
 
-def prune(org: str, package: str, keep_days: int, dry_run: bool) -> int:
+def prune(
+    org: str,
+    package: str,
+    keep_days: int,
+    dry_run: bool,
+    resolver: Callable[[str, str, str], list[str]] = fetch_child_digests,
+) -> int:
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=keep_days)
     pkg = quote(package, safe="")
     versions = gh_json([f"orgs/{org}/packages/container/{pkg}/versions"])
 
-    # Pass 1 — decide which image versions survive, so pass 2 can tell a
-    # cosign artifact that still guards a live release from one whose subject
-    # is on its way out.
+    # Pass 1 — decide which versions survive on their own (release tags,
+    # young versions). Old untagged versions wait for the reference check.
     surviving_digests: set[str] = set()
-    candidates: list[tuple[dict, list[str]]] = []
+    tagged_candidates: list[tuple[dict, list[str]]] = []
+    untagged_candidates: list[dict] = []
     for v in versions:
         tags = v.get("metadata", {}).get("container", {}).get("tags", [])
         created = dt.datetime.fromisoformat(
@@ -120,12 +201,15 @@ def prune(org: str, package: str, keep_days: int, dry_run: bool) -> int:
         )
         if is_keeper(tags) or created >= cutoff:
             surviving_digests.add(v["name"])
-            continue
-        candidates.append((v, tags))
+        elif tags:
+            tagged_candidates.append((v, tags))
+        else:
+            untagged_candidates.append(v)
 
-    # Pass 2 — delete, holding back signatures whose subject image survives.
+    # Pass 2 — tagged versions, holding back signatures whose subject image
+    # survives.
     deleted = 0
-    for v, tags in candidates:
+    for v, tags in tagged_candidates:
         subject = cosign_subject(tags)
         if subject and subject in surviving_digests:
             print(
@@ -134,18 +218,44 @@ def prune(org: str, package: str, keep_days: int, dry_run: bool) -> int:
             )
             surviving_digests.add(v["name"])
             continue
+        deleted += _delete(org, pkg, package, v, tags, dry_run)
 
-        prefix = "[dry-run] " if dry_run else ""
-        print(
-            f"{prefix}delete {package} id={v['id']} "
-            f"tags={tags or '<untagged>'} created={v['created_at']}"
+    # Pass 3 — untagged versions, only when we can prove nothing kept
+    # references them.
+    if not untagged_candidates:
+        return deleted
+    try:
+        referenced = referenced_digests(
+            org, package, surviving_digests, resolver
         )
-        if not dry_run:
-            gh_delete(
-                f"orgs/{org}/packages/container/{pkg}/versions/{v['id']}"
+    except Exception as exc:  # any failure means we cannot prove safety
+        print(
+            f"skip untagged versions of {package}: could not resolve "
+            f"references ({exc}); {len(untagged_candidates)} left in place"
+        )
+        return deleted
+    for v in untagged_candidates:
+        if v["name"] in referenced:
+            print(
+                f"keep {package} id={v['id']} <untagged> "
+                f"— referenced by a kept image ({v['name'][:19]}…)"
             )
-        deleted += 1
+            continue
+        deleted += _delete(org, pkg, package, v, [], dry_run)
     return deleted
+
+
+def _delete(
+    org: str, pkg: str, package: str, v: dict, tags: list[str], dry_run: bool
+) -> int:
+    prefix = "[dry-run] " if dry_run else ""
+    print(
+        f"{prefix}delete {package} id={v['id']} "
+        f"tags={tags or '<untagged>'} created={v['created_at']}"
+    )
+    if not dry_run:
+        gh_delete(f"orgs/{org}/packages/container/{pkg}/versions/{v['id']}")
+    return 1
 
 
 def main() -> int:

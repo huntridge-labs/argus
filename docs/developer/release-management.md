@@ -249,7 +249,7 @@ There is no long-lived beta branch. Big batches of related PRs merge to `main` l
 3. **Try it:** `pip install --pre argus-security==X.Y.ZrcN`, or pull `ghcr.io/huntridge-labs/argus/<image>:X.Y.Z-rc.N`. pip and uv skip prereleases unless asked, so nobody gets one by accident.
 4. **Ship it:** run the Release workflow again with the matching `releaseType` and no `preReleaseId` to cut `X.Y.Z`. That one moves `:latest`.
 
-Prerelease tags are kept like any other version tag (the GHCR prune job only removes non-version tags), because the rc wheel on PyPI pins those image digests.
+Prerelease tags are kept like any other version tag (the GHCR prune job never removes a version that carries a version tag or `latest`, or an image one references), because the rc wheel on PyPI pins those image digests.
 
 ## Commit Message Format
 
@@ -305,7 +305,7 @@ The release workflow includes:
 - Build verification (pytest, wheel smoke test, container builds)
 - **cosign keyless signing** of all Argus-owned images by `sha256:` digest, using Sigstore's Fulcio + Rekor flow via the workflow's OIDC token. Signatures are verified by `argus.core.image_verify` at scan time.
 - **OIDC trusted publishing** to PyPI — no long-lived API token in the repo.
-- **GHCR `:build-<sha>` tag pruning** — `.github/workflows/ghcr-prune.yml` deletes non-semver tags older than 14 days nightly, keeping the registry clean without ever removing a real release.
+- **GHCR pruning** — `.github/workflows/ghcr-prune.yml` deletes non-release tags (`sha-<commit>`, `build-<sha>`) and unreferenced untagged versions older than 14 days nightly, without ever removing a real release or an image a kept index points at.
 
 ## Troubleshooting
 
@@ -351,7 +351,7 @@ This project was migrated from semantic-release to release-it. Key differences:
 - `.release-it.json` - Main release configuration (regex-bumper rules + `after:bump` hook registration)
 - `package.json` - Dependencies and scripts
 - `.github/workflows/release.yml` - Build-once-promote-everywhere pipeline
-- `.github/workflows/ghcr-prune.yml` - Nightly GHCR cleanup of non-semver tags
+- `.github/workflows/ghcr-prune.yml` - Nightly GHCR cleanup of old tags and untagged versions
 - `scripts/release_it/inject_image_digests.py` - `after:bump` hook; rewrites Argus-owned image lines in `argus/containers.py` with `<version>@sha256:<digest>`
 - `scripts/ci/prune_ghcr_tags.py` - Used by the prune workflow
 - `CHANGELOG.md` - Generated release notes
