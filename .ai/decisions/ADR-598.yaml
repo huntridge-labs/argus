@@ -1,0 +1,82 @@
+id: ADR-598
+title: "Build images on merge to main, promote them at release"
+date: '2026-11-29'
+status: proposed
+context: |-
+  The Release workflow builds all five images (cli, scanner-bandit,
+  scanner-opengrep, scanner-supply-chain, scanner-mumps) for amd64 and arm64
+  inside the release job, on one x86 runner with arm64 emulated. Only then
+  does release-it bump the version and write the new digests into
+  argus/containers.py. That has three costs:
+
+  - The build is about 10 minutes of a 15 minute release job, and on a busy
+    day the job also waits for a runner.
+  - The images a release ships are built during the release. Nobody ran them
+    on main first; build-containers.yml builds and scans its own amd64-only
+    copies and throws them away.
+  - The CLI image copies argus/ before the bump, so it reports the previous
+    version (#596). It can't be built after the bump, because release-it
+    needs its digest.
+decision: |-
+  Images are built when code merges, and a release promotes them.
+
+  - Merge build. Every push to main except the release commit builds the
+    images whose inputs changed, natively per architecture (ubuntu-latest for
+    amd64, ubuntu-24.04-arm for arm64), pushes them by digest and tags the
+    multi-arch index `sha-<12 char commit>`. Unchanged images get the new
+    `sha-` tag on their previous digest, so every main commit has a full
+    set. This job has `contents: read` and `packages: write` only. It does
+    not sign or attest.
+  - Release. The release job builds nothing. It requires a successful merge
+    build for its commit, reads each image's digest from its `sha-` tag, and
+    hands those digests to the release-it hook, SBOM generation, attestation,
+    cosign and the version and `:latest` re-tags. Signing and attestation stay
+    in the release job, behind the `prod` environment.
+  - CLI version. At release, the CLI gets one extra layer on top of the
+    tested image: `FROM cli@<digest>` plus a `COPY` of `argus/__init__.py`
+    with the new version. No `RUN`, so nothing is emulated and the rest of
+    the image is byte-for-byte what main ran. The release checks the result
+    reports the new version and promotes that digest.
+  - Pruning. ghcr-prune ages out `sha-` tags and leftover untagged versions,
+    and never removes a digest a version tag points at.
+
+  The work is split into #599 (merge build), #600 (release promotes), #601
+  (CLI version layer) and #602 (pruning).
+rationale: |-
+  The release becomes a few minutes of re-tagging, attesting, signing and
+  publishing. What ships is what main already ran. Building only changed
+  images keeps the merge cost low, since most merges are dependency bumps
+  that touch one image or none. Native runners remove the emulated arm64
+  build entirely.
+alternatives_considered:
+- name: Keep building in the release, on native runners (#595)
+  rejected_because: |-
+    It fixes the speed but still ships images first built during the
+    release, and still needs the version stamp at build time. Its build jobs
+    and digest handoff script carry over into the merge build, so the work
+    isn't lost.
+- name: Build on merge and rebuild the CLI at release
+  rejected_because: |-
+    A rebuild ships a CLI image nobody ran and brings back the emulated arm64
+    build. A single COPY layer changes only the version file.
+- name: Let the CLI report the commit it was built from instead of a version
+  rejected_because: |-
+    `argus --version` inside `cli:1.16.0` should say 1.16.0. Users compare it
+    with the tag and with PyPI.
+consequences:
+  positive:
+  - Release time drops from about 15 minutes to a few.
+  - Released images are the ones main already built and ran.
+  - Every main commit has pullable images (`sha-<12>`), which covers much of
+    what an rc is used for today.
+  - The CLI image reports the version it is tagged with.
+  negative:
+  - Every merge that touches an image's inputs pushes a new image to GHCR,
+    so pruning has to keep up (#602).
+  - The merge build runs outside the `prod` environment. It can only push
+    unsigned digests and `sha-` tags; anything signed or tagged with a
+    version still needs the approved release job.
+  - A release can't start until the merge build for its commit has passed.
+  - The released CLI image is one layer bigger than the image main ran.
+affects_components:
+- argus-sdk
