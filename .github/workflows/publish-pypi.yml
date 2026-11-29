@@ -17,6 +17,12 @@ permissions:
   contents: read
   id-token: write
 
+# A new push to a PR branch cancels that PR's older in-progress run.
+# Runs on main are never cancelled (cancel-in-progress is PR-only).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     name: Build Package
