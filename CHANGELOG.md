@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [1.15.1](https://github.com/huntridge-labs/argus/compare/1.15.1-rc.0...1.15.1) (2026-11-29)
+
+### Bug Fixes
+
+* **containers:** pin eslint to a semver tag instead of :latest ([#587](https://github.com/huntridge-labs/argus/issues/587)) ([596455e](https://github.com/huntridge-labs/argus/commit/596455e06a689c2b66ba575b5b590a3f1ba750de)), closes [#586](https://github.com/huntridge-labs/argus/issues/586)
+* **release:** stop the action ref bump at quotes and placeholders ([#583](https://github.com/huntridge-labs/argus/issues/583)) ([b8d8b1e](https://github.com/huntridge-labs/argus/commit/b8d8b1e1b00abefdb50ce59d6f22202b3aecdb20)), closes [#582](https://github.com/huntridge-labs/argus/issues/582)
+
+### Security Tools
+
+* **deps:** Update bridgecrew/checkov Docker tag to v3.4.6 ([#576](https://github.com/huntridge-labs/argus/issues/576)) ([5ec178d](https://github.com/huntridge-labs/argus/commit/5ec178d1b874ae62af63a1857239df78705dedc4))
+
+### Dependencies
+
+* **deps:** bump the docker-all group across 2 directories with 2 updates ([#578](https://github.com/huntridge-labs/argus/issues/578)) ([98b0162](https://github.com/huntridge-labs/argus/commit/98b0162e326accb230a04ac6bbe2ba6c0f6c7e86))
+* **deps:** Update cli-scanners ([#579](https://github.com/huntridge-labs/argus/issues/579)) ([7f4e2d6](https://github.com/huntridge-labs/argus/commit/7f4e2d68d575113fd2615dddd402ba7bad31b729))
+* **deps:** Update github-actions-minor-patch ([#577](https://github.com/huntridge-labs/argus/issues/577)) ([fc2ca21](https://github.com/huntridge-labs/argus/commit/fc2ca214f73c9eb79d1e5fb7eedce7d806929c9d))
+* **deps:** Update python-deps ([#580](https://github.com/huntridge-labs/argus/issues/580)) ([ce002ce](https://github.com/huntridge-labs/argus/commit/ce002ced17a87957352a22707707336fe7697663))
+
+### Maintenance
+
+* **opengrep:** update to 2.0.0 and use its static Linux binary ([#585](https://github.com/huntridge-labs/argus/issues/585)) ([6b6efd1](https://github.com/huntridge-labs/argus/commit/6b6efd16ed77a20fc3b150612c84deeeecfb3f3b)), closes [#584](https://github.com/huntridge-labs/argus/issues/584), references [#581](https://github.com/huntridge-labs/argus/issues/581) [#584](https://github.com/huntridge-labs/argus/issues/584)
+
+
+### Documentation
+
+* generate .ai/index.yaml locally and fail CI on stale context ([#575](https://github.com/huntridge-labs/argus/issues/575)) ([34f0d35](https://github.com/huntridge-labs/argus/commit/34f0d35b3e90694d8f2e8de4cc482c17b8eb105c)), closes [#555](https://github.com/huntridge-labs/argus/issues/555)
+
 ## [1.15.1-rc.0](https://github.com/huntridge-labs/argus/compare/1.15.0...1.15.1-rc.0) (2026-11-23)
 
 ### Bug Fixes

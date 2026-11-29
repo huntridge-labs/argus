@@ -73,10 +73,10 @@ OFFICIAL_IMAGES = {
 # Custom images built and published by Argus to ghcr.io/huntridge-labs/argus/
 # Versions managed by release-it regex bumper
 CUSTOM_IMAGES = {
-    "bandit": "ghcr.io/huntridge-labs/argus/scanner-bandit:1.15.1-rc.0@sha256:75bcf75e82a7bae2d830b6b7cb5ffbabea38b7001f105dfaad2048c8775d99b1",
-    "semgrep": "ghcr.io/huntridge-labs/argus/scanner-opengrep:1.15.1-rc.0@sha256:4c539bd06f191292eeb517d77df078dc39e6551237eaba7f67d821ae49b656df",
-    "supply-chain": "ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.15.1-rc.0@sha256:463ac4f166c0e52b2dcca18164750c8e50f94f4ae73d02d11dddeda39969f3dd",
-    "cli": "ghcr.io/huntridge-labs/argus/cli:1.15.1-rc.0@sha256:bef09c9cb914fb4c326d070cb8e9a0a7f325acd6864acce3c3df110b4944d40a",
+    "bandit": "ghcr.io/huntridge-labs/argus/scanner-bandit:1.15.1@sha256:7fbb84279d6cdd4ec0d70f97da889ba5b6d4889b4c1b64788887d9e09b1c544d",
+    "semgrep": "ghcr.io/huntridge-labs/argus/scanner-opengrep:1.15.1@sha256:64169e8d879428133f210d43efbf8209ee13041fd3fd78e149906b5cafed5776",
+    "supply-chain": "ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.15.1@sha256:c9d9847448391be6377c3da2903a10f08e87784ff9cdec0db0b5ac26252b4ef8",
+    "cli": "ghcr.io/huntridge-labs/argus/cli:1.15.1@sha256:1114546d18688c9ac0064420c34f25d037eac18fbb1ef734a63e842a2edc1dfb",
     # PRE-MERGE PREVIEW. The MUMPS scanner image is published from the
     # feat/scanner-m-mumps branch under the mutable ``mumps-preview`` tag
     # so testers can run ``argus scan mumps`` with zero local toolchain
@@ -86,7 +86,7 @@ CUSTOM_IMAGES = {
     # rewrites this line to the versioned ``scanner-mumps:<version>`` tag
     # + release digest. The digest pin below is still the content-hash
     # gate the manifest check verifies.
-    "mumps": "ghcr.io/huntridge-labs/argus/scanner-mumps:1.15.1-rc.0@sha256:98cc5a6d14f02f5467f19447e0b865af03222e4c7ebcfcc0bf61d95ec2a33f5f",
+    "mumps": "ghcr.io/huntridge-labs/argus/scanner-mumps:1.15.1@sha256:7b8f3109f481c3735c14448253d7e3fd906e2f9dd90d14eb75cdfaebba37f2ec",
 }
 
 
