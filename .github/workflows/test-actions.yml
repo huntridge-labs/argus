@@ -16,11 +16,7 @@ on:
       - '.github/actions/**'
       - '.github/workflows/**'
       - 'tests/fixtures/**'
-  push:
-    branches: [main]
-    paths:
-      - '.github/actions/**'
-      - '.github/workflows/**'
+  merge_group:
   workflow_dispatch:
     inputs:
       test_group:

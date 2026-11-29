@@ -10,12 +10,10 @@ name: ADR Records
 # passed through an environment variable, never interpolated into a script.
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
     branches:
       - main
+  merge_group:
 
 permissions:
   contents: read
