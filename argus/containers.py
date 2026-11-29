@@ -64,11 +64,10 @@ OFFICIAL_IMAGES = {
     "terraform": "hashicorp/terraform:1.17.2@sha256:6e9c1e647c31a960dc9b59e13272f9111d90010c10b717f77ffb324767660475",
     "tflint": "ghcr.io/terraform-linters/tflint:v0.64.0@sha256:1c595f42d794c32c45a6ea8b58655fd66433d4ca3b1bc631c574a48d120bd19f",
     # lint-javascript via eslint. pipelinecomponents/eslint is the most
-    # widely-used multi-arch eslint image. The upstream tags by commit
-    # SHA + ``:latest`` + ``:edge``, not semver, so the ``:latest`` tag
-    # is mutable — the digest pin below is the content-hash gate that
-    # protects us between Renovate-driven bumps.
-    "eslint": "pipelinecomponents/eslint:latest@sha256:7dbb5afec3be359fa1024a4cc76efc243fb6ce1333a9c5ab216b2d5a9039203a",
+    # widely-used multi-arch eslint image. Pin a semver tag: upstream moves
+    # ``:latest`` on every release, which broke the manifest check for a
+    # ``latest@sha256`` pin (#462, #586). Version tags stay put.
+    "eslint": "pipelinecomponents/eslint:0.83.61@sha256:f4f224ff6454db7590727ea10a72efc8adea598504e67f2bbb772b6d983bc8ed",
 }
 
 # Custom images built and published by Argus to ghcr.io/huntridge-labs/argus/
