@@ -27,11 +27,11 @@ from pathlib import Path
 # segment in a single PR.
 OFFICIAL_IMAGES = {
     "trivy": "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb",
-    "grype": "anchore/grype:v0.121.3@sha256:13113eeceab017260370cf540e1d25442c59665fd07d1b09b66d63bb0c282887",
-    "syft": "anchore/syft:v1.57.1@sha256:03215d0e98b661d0ecbc8575dbc14d65be1743b5de5df6410aecb7e80f95b060",
+    "grype": "anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c",
+    "syft": "anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a",
     "gitleaks": "zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f",
     "clamav": "clamav/clamav:1.5.4@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e",
-    "checkov": "bridgecrew/checkov:3.4.4@sha256:ddf34d41033624e86f7578537cf23ad6880faf5aff4cf98aca657fae315b4195",
+    "checkov": "bridgecrew/checkov:3.4.6@sha256:b4b7e9d419ddb9ae7a257678ee39cb5d9e5569f604723297dd9cec7fd4571bff",
     # KICS (Checkmarx) multi-format IaC scanner. Pinned to a semver tag:
     # ``:latest`` moves on every upstream push (2026-10-21), which breaks
     # the tag@digest manifest check even when the digest is unchanged.
@@ -64,20 +64,19 @@ OFFICIAL_IMAGES = {
     "terraform": "hashicorp/terraform:1.17.2@sha256:6e9c1e647c31a960dc9b59e13272f9111d90010c10b717f77ffb324767660475",
     "tflint": "ghcr.io/terraform-linters/tflint:v0.64.0@sha256:1c595f42d794c32c45a6ea8b58655fd66433d4ca3b1bc631c574a48d120bd19f",
     # lint-javascript via eslint. pipelinecomponents/eslint is the most
-    # widely-used multi-arch eslint image. The upstream tags by commit
-    # SHA + ``:latest`` + ``:edge``, not semver, so the ``:latest`` tag
-    # is mutable — the digest pin below is the content-hash gate that
-    # protects us between Renovate-driven bumps.
-    "eslint": "pipelinecomponents/eslint:latest@sha256:7dbb5afec3be359fa1024a4cc76efc243fb6ce1333a9c5ab216b2d5a9039203a",
+    # widely-used multi-arch eslint image. Pin a semver tag: upstream moves
+    # ``:latest`` on every release, which broke the manifest check for a
+    # ``latest@sha256`` pin (#462, #586). Version tags stay put.
+    "eslint": "pipelinecomponents/eslint:0.83.61@sha256:f4f224ff6454db7590727ea10a72efc8adea598504e67f2bbb772b6d983bc8ed",
 }
 
 # Custom images built and published by Argus to ghcr.io/huntridge-labs/argus/
 # Versions managed by release-it regex bumper
 CUSTOM_IMAGES = {
-    "bandit": "ghcr.io/huntridge-labs/argus/scanner-bandit:1.15.0@sha256:efe9b6c592dbc0fff3afa44b91561e229ea9dba75707c3fcc2624dc8ce4cdff8",
-    "semgrep": "ghcr.io/huntridge-labs/argus/scanner-opengrep:1.15.0@sha256:14092bdd0fbe8afa3c11a91a864436c812728190bf28a70151d8155c4bf923cb",
-    "supply-chain": "ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.15.0@sha256:6d213b8407a0d96d10bbe064edd6cf39841220125e58589810936733f16b7654",
-    "cli": "ghcr.io/huntridge-labs/argus/cli:1.15.0@sha256:aa49af169da8d2cca7f3b131f70814122f089235d3c412937fd3f720315c747d",
+    "bandit": "ghcr.io/huntridge-labs/argus/scanner-bandit:1.15.1-rc.0@sha256:75bcf75e82a7bae2d830b6b7cb5ffbabea38b7001f105dfaad2048c8775d99b1",
+    "semgrep": "ghcr.io/huntridge-labs/argus/scanner-opengrep:1.15.1-rc.0@sha256:4c539bd06f191292eeb517d77df078dc39e6551237eaba7f67d821ae49b656df",
+    "supply-chain": "ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.15.1-rc.0@sha256:463ac4f166c0e52b2dcca18164750c8e50f94f4ae73d02d11dddeda39969f3dd",
+    "cli": "ghcr.io/huntridge-labs/argus/cli:1.15.1-rc.0@sha256:bef09c9cb914fb4c326d070cb8e9a0a7f325acd6864acce3c3df110b4944d40a",
     # PRE-MERGE PREVIEW. The MUMPS scanner image is published from the
     # feat/scanner-m-mumps branch under the mutable ``mumps-preview`` tag
     # so testers can run ``argus scan mumps`` with zero local toolchain
@@ -87,7 +86,7 @@ CUSTOM_IMAGES = {
     # rewrites this line to the versioned ``scanner-mumps:<version>`` tag
     # + release digest. The digest pin below is still the content-hash
     # gate the manifest check verifies.
-    "mumps": "ghcr.io/huntridge-labs/argus/scanner-mumps:1.15.0@sha256:62835cf66da158529ccc91574445366840eda7bf8ff3129e132db3b3fdb3bd83",
+    "mumps": "ghcr.io/huntridge-labs/argus/scanner-mumps:1.15.1-rc.0@sha256:98cc5a6d14f02f5467f19447e0b865af03222e4c7ebcfcc0bf61d95ec2a33f5f",
 }
 
 

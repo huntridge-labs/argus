@@ -5,9 +5,11 @@ is_ref_covered, find_dead_rules, and the release-it-ignore marker behaviour.
 """
 
 import json
+import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts.ci.check_version_refs import (
     _expand_braces,
@@ -49,6 +51,12 @@ class TestExpandBraces:
 
 class TestFindVersionRefs:
     """Tests for find_version_refs() scanning temp file trees."""
+
+    def test_skips_placeholder_ref(self, tmp_path):
+        """A placeholder like @<tag> is documentation, not a version to bump."""
+        doc = tmp_path / "doc.yaml"
+        doc.write_text("x: 'uses: huntridge-labs/argus/.github/actions/scanner-<name>@<tag>'\n")
+        assert find_version_refs(tmp_path) == []
 
     def test_finds_action_ref(self, tmp_path):
         """Detects huntridge-labs/argus/.github/actions/<name>@<version> refs."""
@@ -338,6 +346,65 @@ class TestRepoReleaseItConfig:
         repo_root = Path(__file__).resolve().parents[2]
         rules = load_release_it_rules(repo_root)
         assert find_dead_rules(repo_root, rules) == []
+
+
+def _bump_rules(repo_root: Path) -> list:
+    """The .release-it.json rules that rewrite part of a file, as (pattern, replace, files)."""
+    config = json.loads((repo_root / '.release-it.json').read_text(encoding='utf-8'))
+    out = config['plugins']['@j-ulrich/release-it-regex-bumper']['out']
+    rules = []
+    for entry in out:
+        if not isinstance(entry, dict) or 'pattern' not in entry.get('search', {}):
+            continue
+        files = {
+            p for glob_pat in entry['files'] for expanded in _expand_braces(glob_pat)
+            for p in repo_root.glob(expanded) if p.is_file()
+        }
+        replace = entry['replace'].replace('{{version}}', '9.9.9-rc.0')
+        # JS replacement syntax ($1, ${1}) to Python's \g<1>.
+        replace = re.sub(r'\$\{?(\d+)\}?', r'\\g<\1>', replace)
+        rules.append((entry['search']['pattern'], replace, files))
+    return rules
+
+
+class TestReleaseBumpKeepsYamlValid:
+    """A release bump must never leave a YAML file that no longer parses (#582)."""
+
+    @pytest.mark.parametrize('ref', ['1.15.0', 'v1.15', '1.15.1-rc.0'])
+    @pytest.mark.parametrize('kind', ['actions/scanner-bandit', 'workflows/reusable.yml'])
+    def test_stops_at_closing_quote(self, ref, kind):
+        repo_root = Path(__file__).resolve().parents[2]
+        line = f"x: 'uses: huntridge-labs/argus/.github/{kind}@{ref}'"
+        for pattern, replace, _ in _bump_rules(repo_root):
+            line = re.sub(pattern, replace, line)
+        assert line == f"x: 'uses: huntridge-labs/argus/.github/{kind}@9.9.9-rc.0'"
+
+    def test_leaves_placeholder_alone(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        line = "x: 'uses: huntridge-labs/argus/.github/actions/scanner-<name>@<tag>'"
+        for pattern, replace, _ in _bump_rules(repo_root):
+            assert re.sub(pattern, replace, line) == line
+
+    def test_repo_yaml_still_parses_after_bump(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        bumped: dict = {}
+        for pattern, replace, files in _bump_rules(repo_root):
+            for path in files:
+                if path.suffix in ('.yml', '.yaml'):
+                    text = bumped.get(path, path.read_text(encoding='utf-8'))
+                    bumped[path] = re.sub(pattern, replace, text)
+        broken = []
+        for path, text in bumped.items():
+            try:
+                list(yaml.safe_load_all(path.read_text(encoding='utf-8')))
+            except yaml.YAMLError:
+                continue  # already unparsable before the bump; not this test's job
+            try:
+                list(yaml.safe_load_all(text))
+            except yaml.YAMLError as exc:
+                broken.append(f'{path.relative_to(repo_root)}: {exc.problem}')
+        assert bumped, 'no YAML files matched any bump rule'
+        assert broken == []
 
 
 class TestMainDeadRules:
