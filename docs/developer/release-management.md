@@ -11,7 +11,7 @@ This project uses [release-it](https://github.com/release-it/release-it) for aut
 The release system automatically:
 - Analyzes commits using conventional commit format
 - Determines the next semantic version
-- Builds multi-arch container images (linux/amd64 + linux/arm64) and captures their `sha256:` digests
+- Takes the multi-arch container images (linux/amd64 + linux/arm64) that main already built and reads their `sha256:` digests
 - Generates a changelog
 - Pins `<version>@sha256:<digest>` into `argus/containers.py` for every Argus-owned image
 - Creates Git tags, publishes a GitHub release
@@ -20,7 +20,7 @@ The release system automatically:
 - Updates version references in documentation
 - Runs security checks
 
-All of the above happens inside a **single** `release` job — the container build is a step earlier in the same job, so a build failure stops the pipeline before anything is tagged or published.
+All of the above happens inside a **single** `release` job. The job builds no images: it needs a successful merge build (see below) for its commit, so a missing or failed build stops the pipeline before anything is tagged or published.
 
 ## Merge-time image build
 
@@ -33,6 +33,8 @@ Images are built when code merges, not when it releases (ADR-598). The **Build I
 - The workflow can push digests and `sha-` tags only. It never signs, attests or tags a version.
 
 Run it by hand (Actions, Build Images, Run workflow) to build every image for any branch.
+
+The release job promotes these images. It requires a successful Build Images run for the commit it checked out, reads each image's digest from its `sha-<12>` tag (`scripts/ci/resolve_images.py`), and hands those digests to the SBOM, attestation, release-it, promote and signing steps. If the build for that commit has not finished or failed, start the release again after it passes.
 
 ## Configuration
 
@@ -102,8 +104,8 @@ push to main (non-chore-release commit)  OR  workflow_dispatch dryRun=false
        │
        └──►  release job (single job, ordered steps):
              1. tests
-             2. build 4 multi-arch images → push :build-<sha>-<run>
-                → capture sha256: digests in $GITHUB_ENV
+             2. require the Build Images run for this commit, read each
+                image's sha-<12> digest → $GITHUB_ENV (no build here)
              3. release-it bump
                 ├── regex-bumper updates argus/containers.py version segment
                 └── after:bump hook pins <version>@sha256:<digest>
@@ -115,7 +117,7 @@ push to main (non-chore-release commit)  OR  workflow_dispatch dryRun=false
              9. write GitHub Step Summary
 ```
 
-If step 2 fails, nothing publishes. If release-it (step 3) determines no commits warrant a release, steps 5–9 skip and the `:build-<sha>` tags become orphans (cleaned up by `.github/workflows/ghcr-prune.yml`).
+If step 2 fails, nothing publishes. If release-it (step 3) determines no commits warrant a release, steps 5–9 skip and the `sha-<12>` tags stay as they were (cleaned up by `.github/workflows/ghcr-prune.yml`).
 
 ## Release Preview Options
 
@@ -314,7 +316,7 @@ Users need to update their integration code.
 The release workflow includes:
 - NPM audit for high-severity vulnerabilities
 - Dependency vulnerability scanning
-- Build verification (pytest, wheel smoke test, container builds)
+- Build verification (pytest, wheel smoke test). Images aren't built here; the release promotes the ones the merge build made.
 - **cosign keyless signing** of all Argus-owned images by `sha256:` digest, using Sigstore's Fulcio + Rekor flow via the workflow's OIDC token. Signatures are verified by `argus.core.image_verify` at scan time.
 - **OIDC trusted publishing** to PyPI — no long-lived API token in the repo.
 - **GHCR pruning** — `.github/workflows/ghcr-prune.yml` deletes non-release tags (`sha-<commit>`, `build-<sha>`) and unreferenced untagged versions older than 14 days nightly, without ever removing a real release or an image a kept index points at.

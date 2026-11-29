@@ -67,7 +67,8 @@ def _promoted_tags(captured: dict[str, str], tmp_path: Path) -> list[list[str]]:
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "IMAGE_NAMES": "cli scanner-bandit",
         "IMAGE_REGISTRY": REGISTRY,
-        "BUILD_TAG": "build-abc123-1",
+        "CLI_DIGEST": "sha256:" + "a" * 64,
+        "SCANNER_BANDIT_DIGEST": "sha256:" + "b" * 64,
         **captured,
     }, tmp_path)
     calls = []

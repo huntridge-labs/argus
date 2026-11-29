@@ -1,15 +1,18 @@
 # Build-once-promote-everywhere release pipeline.
 #
-# A single ``release`` job owns the whole lifecycle so failure semantics
-# are unambiguous (a container build failure stops everything before any
-# state is published) and orchestration stays in one place. The
-# ``dry-run`` job runs in parallel for previews.
+# The images are built when code merges (``build-images.yml``, ADR-598).
+# This workflow builds nothing: a single ``release`` job promotes the
+# images main already built, so a release is re-tagging, attesting,
+# signing and publishing. One job owns the whole lifecycle so failure
+# semantics are unambiguous (a missing build stops everything before any
+# state is published). The ``dry-run`` job runs in parallel for previews.
 #
 # Step order inside ``release``:
 #
 #   1. Tests
-#   2. Build 5 multi-arch images, push to GHCR under ``build-<sha>-<run>``
-#      → capture ``sha256:`` index digests in $GITHUB_ENV
+#   2. Require a successful Build Images run for this commit and read each
+#      image's ``sha-<12>`` digest into $GITHUB_ENV
+#      (scripts/ci/resolve_images.py)
 #   3. syft SBOM per image per platform + an index BOM, each signed as a
 #      GitHub artifact attestation, uploaded as ``image-sboms-<sha12>``
 #      (ADR-489)
@@ -35,9 +38,8 @@
 # lands on PyPI so a user running ``pip install`` never gets a wheel
 # pointing at unsigned or non-existent images.
 #
-# Orphan ``build-<sha>`` tags from runs that didn't cut a release age out
-# via ``.github/workflows/ghcr-prune.yml`` (14-day grace, keeps semver +
-# ``latest`` forever).
+# The ``sha-<12>`` tags age out via ``.github/workflows/ghcr-prune.yml``
+# (14-day grace, keeps semver + ``latest`` forever).
 
 name: Release
 
@@ -154,11 +156,11 @@ jobs:
         env:
           HUSKY: 0
 
-  # ── Release (build → bump → sign → publish, all in one job) ─────────
-  # Containers are built as a step inside this job — if the build fails,
-  # release-it never runs and nothing gets published. The build pushes
-  # to a throwaway ``:build-<sha>-<run>`` tag; promotion to ``:<VERSION>``
-  # and ``:latest`` happens after release-it determines the version.
+  # ── Release (promote → bump → sign → publish, all in one job) ──────
+  # Nothing is built here. The job requires the Build Images run for this
+  # commit, takes each image's digest from its ``sha-<12>`` tag, and
+  # promotes those exact images to ``:<VERSION>`` and ``:latest`` after
+  # release-it determines the version.
   release:
     name: Release
     runs-on: ubuntu-latest
@@ -170,7 +172,8 @@ jobs:
       contents: write       # release-it commits, tags, pushes
       issues: write         # release-it creates GitHub release
       pull-requests: write
-      packages: write       # buildx push + imagetools create on GHCR
+      packages: write       # imagetools create on GHCR (promote re-tags)
+      actions: read         # find the Build Images run for this commit
       id-token: write       # cosign keyless signing + SBOM attestations + PyPI OIDC trusted publish
       attestations: write   # actions/attest stores the SBOM attestations (ADR-489)
     # Manual-only. Pushes to main no longer auto-trigger a publishing
@@ -268,95 +271,22 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
-      - name: Build and push containers (build-id tag)
+      - name: Resolve merge-built images (sha tag)
+        # Requires a successful Build Images run for this exact commit and a
+        # sha-<12> tag on every image, checks each is a linux/amd64 +
+        # linux/arm64 index, then writes ARGUS_DIGEST_<KEY> (release-it
+        # after:bump hook), <KEY>_DIGEST (SBOM + cosign steps), BUILD_TAG
+        # (sha-<12>) and IMAGE_NAMES to $GITHUB_ENV.
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COMMIT_SHA: ${{ github.sha }}
-          RUN_ID: ${{ github.run_id }}
           REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          BUILD_TAG="build-${COMMIT_SHA:0:12}-${RUN_ID}"
-          echo "BUILD_TAG=${BUILD_TAG}" >> "$GITHUB_ENV"
-          echo "Build tag: ${BUILD_TAG}"
+        run: >-
+          python -m scripts.ci.resolve_images
+          --registry "${IMAGE_REGISTRY}"
+          --commit "${COMMIT_SHA}"
+          --repo "${REPO}"
 
-          # Image short-name : Dockerfile : env-key. The env-key is the
-          # uppercase suffix used by both:
-          #   - the release-it after:bump hook (ARGUS_DIGEST_<KEY>)
-          #   - the cosign signing step (<KEY>_DIGEST)
-          IMAGES=(
-            "scanner-bandit:docker/Dockerfile.bandit:SCANNER_BANDIT"
-            "scanner-opengrep:docker/Dockerfile.opengrep:SCANNER_OPENGREP"
-            "scanner-supply-chain:docker/Dockerfile.supply-chain:SCANNER_SUPPLY_CHAIN"
-            "cli:docker/Dockerfile.cli:CLI"
-            "scanner-mumps:docker/Dockerfile.mumps:SCANNER_MUMPS"
-          )
-
-          # Single source of truth: export the bare image names so the
-          # promote / cosign / release-notes steps below all iterate the
-          # SAME set as the build. Adding a scanner to IMAGES now
-          # propagates everywhere — previously those steps carried their
-          # own hardcoded lists, and a missing entry shipped a release
-          # with an unpromoted image (scanner-mumps had no :VERSION tag,
-          # breaking its pin in argus/containers.py).
-          IMAGE_NAMES=""
-          for entry in "${IMAGES[@]}"; do
-            IFS=':' read -r NAME _ _ <<< "$entry"
-            IMAGE_NAMES="${IMAGE_NAMES:+${IMAGE_NAMES} }${NAME}"
-          done
-          echo "IMAGE_NAMES=${IMAGE_NAMES}" >> "$GITHUB_ENV"
-
-          for entry in "${IMAGES[@]}"; do
-            IFS=':' read -r IMAGE DOCKERFILE KEY <<< "$entry"
-            FULL_REF="${IMAGE_REGISTRY}/${IMAGE}:${BUILD_TAG}"
-            META_FILE="/tmp/${KEY}.metadata.json"
-
-            # Only the CLI image runs argus itself, so only it gets the
-            # version stamp (see "Work out the release version").
-            EXTRA_ARGS=()
-            if [ "${IMAGE}" = "cli" ] && [ -n "${NEXT_VERSION}" ]; then
-              EXTRA_ARGS=(
-                --build-arg "ARGUS_VERSION=${NEXT_VERSION}"
-                --label "org.opencontainers.image.version=${NEXT_VERSION}"
-              )
-            fi
-
-            echo "::group::Building ${IMAGE}"
-            docker buildx build \
-              --push \
-              --platform linux/amd64,linux/arm64 \
-              --tag "${FULL_REF}" \
-              --metadata-file "${META_FILE}" \
-              "${EXTRA_ARGS[@]}" \
-              --label "org.opencontainers.image.revision=${COMMIT_SHA}" \
-              --label "org.opencontainers.image.source=https://github.com/${REPO}" \
-              --file "${DOCKERFILE}" \
-              .
-
-            DIGEST=$(jq -r '."containerimage.digest"' "${META_FILE}")
-            if [ -z "${DIGEST}" ] || [ "${DIGEST}" = "null" ]; then
-              echo "::error::No digest produced for ${IMAGE}"
-              exit 1
-            fi
-            # ARGUS_DIGEST_<KEY> is consumed by the release-it after:bump
-            # hook (scripts/release_it/inject_image_digests.py). <KEY>_DIGEST
-            # is used by the cosign step below.
-            echo "ARGUS_DIGEST_${KEY}=${DIGEST}" >> "$GITHUB_ENV"
-            echo "${KEY}_DIGEST=${DIGEST}" >> "$GITHUB_ENV"
-            echo "Built ${FULL_REF} (${DIGEST})"
-            echo "::endgroup::"
-          done
-
-      # Fails before release-it runs, so a bad stamp never gets released.
-      - name: Check the CLI image reports the release version
-        if: env.NEXT_VERSION != ''
-        run: |
-          set -euo pipefail
-          REPORTED=$(docker run --rm "${IMAGE_REGISTRY}/cli@${CLI_DIGEST}" --version | tail -n 1)
-          if [ "${REPORTED}" != "argus ${NEXT_VERSION}" ]; then
-            echo "::error::CLI image reports '${REPORTED}', expected 'argus ${NEXT_VERSION}'"
-            exit 1
-          fi
-          echo "CLI image reports ${REPORTED}"
 
       # ── Image SBOMs (ADR-489) ────────────────────────────────────────
       # Every image gets three signed CycloneDX documents: one syft SBOM
@@ -399,7 +329,7 @@ jobs:
       # per call). Step ids are attest-<image>-<variant>; the collect step
       # finds the bundles by those ids, and
       # tests/unit/test_image_sboms.py fails if this list drifts from
-      # the IMAGES array above.
+      # IMAGES in scripts/ci/release_images.py.
       - name: Attest SBOM (scanner-bandit, linux/amd64)
         id: attest-scanner-bandit-linux-amd64
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -596,7 +526,9 @@ jobs:
         run: |
           set -euo pipefail
           for IMAGE in ${IMAGE_NAMES}; do
-            SRC="${IMAGE_REGISTRY}/${IMAGE}:${BUILD_TAG}"
+            KEY=$(echo "${IMAGE}" | tr 'a-z-' 'A-Z_')
+            DIGEST_VAR="${KEY}_DIGEST"
+            SRC="${IMAGE_REGISTRY}/${IMAGE}@${!DIGEST_VAR}"
             TAGS=(--tag "${IMAGE_REGISTRY}/${IMAGE}:${VERSION}")
             if [ "${PRERELEASE}" != "true" ]; then
               TAGS+=(--tag "${IMAGE_REGISTRY}/${IMAGE}:latest")
@@ -617,10 +549,10 @@ jobs:
         if: env.RELEASED == 'true'
         run: |
           set -euo pipefail
-          # Same source as build/promote. The per-image digest captured at
-          # build time lives in env var <KEY>_DIGEST, where KEY is the
+          # Same source as resolve/promote. The per-image digest resolved
+          # from the sha tag lives in env var <KEY>_DIGEST, where KEY is the
           # image name upper-cased with '-' → '_' (scanner-mumps →
-          # SCANNER_MUMPS), matching the IMAGES array keys above.
+          # SCANNER_MUMPS), matching IMAGES in scripts/ci/release_images.py.
           for IMAGE in ${IMAGE_NAMES}; do
             KEY=$(echo "${IMAGE}" | tr 'a-z-' 'A-Z_')
             DIGEST_VAR="${KEY}_DIGEST"
@@ -803,5 +735,5 @@ jobs:
             echo "\`\`\`"
             echo ""
             echo "### Build artifacts"
-            echo "- Intermediate build tag: \`${BUILD_TAG}\` (will be pruned in 14 days)"
+            echo "- Promoted the images built on merge as \`${BUILD_TAG}\` (Build Images workflow, no rebuild)"
           } >> "$GITHUB_STEP_SUMMARY"

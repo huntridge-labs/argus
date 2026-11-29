@@ -21,6 +21,7 @@ import yaml
 
 from argus.containers import OFFICIAL_IMAGES
 from scripts.ci import image_sboms as sb
+from scripts.ci import release_images
 
 REGISTRY = "ghcr.io/huntridge-labs/argus"
 NAME = f"{REGISTRY}/cli"
@@ -318,8 +319,8 @@ def release_steps() -> list[dict]:
 
 
 def built_images() -> list[str]:
-    build = next(s for s in release_steps() if s.get("name", "").startswith("Build and push containers"))
-    return re.findall(r'^\s+"([\w-]+):docker/', build["run"], flags=re.M)
+    """The images the merge build pushes and the release promotes (ADR-598)."""
+    return list(release_images.IMAGE_NAMES)
 
 
 def step_index(steps: list[dict], predicate) -> int:
@@ -358,7 +359,7 @@ class TestReleaseWorkflow:
 
     def test_sbom_steps_run_before_release_it_and_cannot_be_skipped(self):
         steps = release_steps()
-        build = step_index(steps, lambda s: s.get("name", "").startswith("Build and push"))
+        build = step_index(steps, lambda s: s.get("name", "").startswith("Resolve merge-built images"))
         generate_at = step_index(steps, lambda s: s.get("name") == "Generate image SBOMs")
         collect_at = step_index(steps, lambda s: s.get("name") == "Collect SBOM attestation bundles")
         upload_at = step_index(steps, lambda s: s.get("name") == "Upload image SBOMs")
