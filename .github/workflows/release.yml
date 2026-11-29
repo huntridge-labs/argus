@@ -1,32 +1,53 @@
 # Build-once-promote-everywhere release pipeline.
 #
-# A single ``release`` job owns the whole lifecycle so failure semantics
-# are unambiguous (a container build failure stops everything before any
-# state is published) and orchestration stays in one place. The
-# ``dry-run`` job runs in parallel for previews.
+# Four jobs. The images are built natively per architecture, in parallel,
+# then one ``release`` job owns everything that publishes, so failure
+# semantics stay simple: a build or index failure stops the run before
+# release-it, and nothing is tagged, versioned or published.
 #
-# Step order inside ``release``:
+#   build-amd64 (ubuntu-latest)    ─┐
+#                                    ├─► index ─► release
+#   build-arm64 (ubuntu-24.04-arm) ─┘
 #
-#   1. Tests
-#   2. Build 5 multi-arch images, push to GHCR under ``build-<sha>-<run>``
-#      → capture ``sha256:`` index digests in $GITHUB_ENV
-#   3. syft SBOM per image per platform + an index BOM, each signed as a
+#   dry-run: separate preview on every push to main
+#
+# Steps:
+#
+#   1. build-amd64 / build-arm64: build the 5 images for one platform and
+#      push them by digest (scripts/ci/release_images.py build). Digests
+#      leave each job as a job output, never as an artifact.
+#   2. index: ``imagetools create`` each multi-arch index under
+#      ``build-<sha12>-<run>``, check it holds exactly linux/amd64 and
+#      linux/arm64 (the manifests just pushed) and output the index digests
+#      (ADR-592)
+#   3. release: tests, then load the index digests into $GITHUB_ENV
+#   4. syft SBOM per image per platform + an index BOM, each signed as a
 #      GitHub artifact attestation, uploaded as ``image-sboms-<sha12>``
 #      (ADR-489)
-#   4. release-it bumps versions / regenerates changelog / commits / tags
+#   5. release-it bumps versions / regenerates changelog / commits / tags
 #      and creates the GitHub release as a DRAFT
 #      → ``after:bump`` hook pins ``<version>@sha256:<digest>`` into
 #         ``argus/containers.py`` using the digests from step 2
-#   5. (if release cut) Re-tag images :``<version>`` + :latest (manifest-only)
-#   6. (if release cut) cosign-sign images by digest
-#   7. (if release cut) Pack the step 3 SBOMs + bundles into one archive,
+#   6. (if release cut) Re-tag images :``<version>`` + :latest (manifest-only)
+#   7. (if release cut) cosign-sign images by digest
+#   8. (if release cut) Pack the step 4 SBOMs + bundles into one archive,
 #      attest it, and attach it to the draft
-#   8. (if release cut) Build wheel from now-bumped state, smoke test,
+#   9. (if release cut) Build wheel from now-bumped state, smoke test,
 #      publish to PyPI via OIDC
-#   9. (if release cut) Publish the draft release
-#  10. (if release cut) Write summary
+#  10. (if release cut) Publish the draft release
+#  11. (if release cut) Write summary
 #
-# The release is a draft until step 9 because the repo has immutable
+# Every job checks out ``github.sha``, the commit the run was dispatched
+# on, and the release job refuses digests built from any other commit.
+# The build jobs sit outside the ``prod`` environment, so they start
+# while the release waits for approval; they can only push untagged
+# digests and a ``build-*`` tag, never a version or :latest.
+#
+# ``buildOnly: true`` runs steps 1-2 and stops: a way to try the build
+# path on any branch without releasing. Its ``build-*`` tag ages out
+# like any other.
+#
+# The release is a draft until step 10 because the repo has immutable
 # releases on: once published, GitHub refuses new assets (HTTP 422), so
 # the SBOMs have to go up first. Publishing last also means a failed run
 # leaves a draft to fix, never a locked, half-finished release.
@@ -68,9 +89,17 @@ on:
         required: false
         default: true
         type: boolean
+      buildOnly:
+        description: 'Build only: build both platforms and assemble the build-<sha> index, then stop. Never releases.'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
+
+env:
+  IMAGE_REGISTRY: ghcr.io/huntridge-labs/argus
 
 jobs:
   # ── Dry-run preview ─────────────────────────────────────────────────
@@ -81,7 +110,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    if: (github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore(release):')) || (github.event_name == 'workflow_dispatch' && github.event.inputs.dryRun == 'true')
+    if: (github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore(release):')) || (github.event_name == 'workflow_dispatch' && github.event.inputs.dryRun == 'true' && github.event.inputs.buildOnly != 'true')
 
     steps:
       - name: Checkout
@@ -154,13 +183,143 @@ jobs:
         env:
           HUSKY: 0
 
-  # ── Release (build → bump → sign → publish, all in one job) ─────────
-  # Containers are built as a step inside this job — if the build fails,
-  # release-it never runs and nothing gets published. The build pushes
-  # to a throwaway ``:build-<sha>-<run>`` tag; promotion to ``:<VERSION>``
-  # and ``:latest`` happens after release-it determines the version.
+  # ── Native per-platform builds ──────────────────────────────────────
+  # One job per architecture on a runner of that architecture, so arm64
+  # is never emulated. Each pushes its images by digest only (no tag) and
+  # hands the digests on as a job output. No build cache in or out: the
+  # release path stays cache-free (cache poisoning).
+  build-amd64:
+    name: Build images (linux/amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write       # push by digest to GHCR
+    if: github.event_name == 'workflow_dispatch' && (github.event.inputs.dryRun != 'true' || github.event.inputs.buildOnly == 'true')
+    outputs:
+      digests: ${{ steps.build.outputs.digests }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build and push by digest (linux/amd64)
+        id: build
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: >-
+          python3 -m scripts.ci.release_images build
+          --platform linux/amd64
+          --registry "${IMAGE_REGISTRY}"
+          --commit "${COMMIT_SHA}"
+          --repo "${REPO}"
+
+  # Same as build-amd64, on a native arm64 runner.
+  build-arm64:
+    name: Build images (linux/arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write       # push by digest to GHCR
+    if: github.event_name == 'workflow_dispatch' && (github.event.inputs.dryRun != 'true' || github.event.inputs.buildOnly == 'true')
+    outputs:
+      digests: ${{ steps.build.outputs.digests }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build and push by digest (linux/arm64)
+        id: build
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: >-
+          python3 -m scripts.ci.release_images build
+          --platform linux/arm64
+          --registry "${IMAGE_REGISTRY}"
+          --commit "${COMMIT_SHA}"
+          --repo "${REPO}"
+
+  # ── Multi-arch index ────────────────────────────────────────────────
+  # Joins both platforms into one index per image under the run's
+  # build-<sha12>-<run> tag and checks it holds exactly the two manifests
+  # just pushed. The release job reads the index digests from here.
+  index:
+    name: Assemble multi-arch images
+    needs: [build-amd64, build-arm64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write       # imagetools create pushes the index + tag
+    outputs:
+      digests: ${{ steps.assemble.outputs.digests }}
+      build_tag: ${{ steps.assemble.outputs.build_tag }}
+      commit: ${{ steps.assemble.outputs.commit }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create and verify each index (build-id tag)
+        id: assemble
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          AMD64_DIGESTS: ${{ needs.build-amd64.outputs.digests }}
+          ARM64_DIGESTS: ${{ needs.build-arm64.outputs.digests }}
+        run: >-
+          python3 -m scripts.ci.release_images assemble
+          --registry "${IMAGE_REGISTRY}"
+          --commit "${COMMIT_SHA}"
+          --run-id "${RUN_ID}"
+          --amd64 "${AMD64_DIGESTS}"
+          --arm64 "${ARM64_DIGESTS}"
+
+  # ── Release (SBOM → bump → sign → publish) ──────────────────────────
+  # Runs only after the index job, so a failed build means release-it
+  # never runs and nothing gets published. The images sit under the
+  # throwaway ``:build-<sha>-<run>`` tag; promotion to ``:<VERSION>`` and
+  # ``:latest`` happens after release-it determines the version.
   release:
     name: Release
+    needs: index
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment:
@@ -170,7 +329,7 @@ jobs:
       contents: write       # release-it commits, tags, pushes
       issues: write         # release-it creates GitHub release
       pull-requests: write
-      packages: write       # buildx push + imagetools create on GHCR
+      packages: write       # imagetools create (promote) + cosign signatures on GHCR
       id-token: write       # cosign keyless signing + SBOM attestations + PyPI OIDC trusted publish
       attestations: write   # actions/attest stores the SBOM attestations (ADR-489)
     # Manual-only. Pushes to main no longer auto-trigger a publishing
@@ -178,10 +337,7 @@ jobs:
     # cancelled). Cut releases deliberately via the Actions "Run workflow"
     # button — weekly cadence, or ad-hoc for hotfixes. The dry-run preview
     # below still runs on every push for visibility.
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.dryRun != 'true'
-
-    env:
-      IMAGE_REGISTRY: ghcr.io/huntridge-labs/argus
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.dryRun != 'true' && github.event.inputs.buildOnly != 'true'
 
     steps:
       - name: Checkout
@@ -246,72 +402,21 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
-      - name: Build and push containers (build-id tag)
+      - name: Load image digests (build-id tag)
+        # The index job's outputs: index digest per image, the build tag
+        # and the commit they were built from. export checks the digests
+        # and that this job checked out that same commit, then writes
+        # ARGUS_DIGEST_<KEY> (release-it after:bump hook), <KEY>_DIGEST
+        # (SBOM + cosign steps), BUILD_TAG and IMAGE_NAMES to $GITHUB_ENV.
         env:
-          COMMIT_SHA: ${{ github.sha }}
-          RUN_ID: ${{ github.run_id }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          BUILD_TAG="build-${COMMIT_SHA:0:12}-${RUN_ID}"
-          echo "BUILD_TAG=${BUILD_TAG}" >> "$GITHUB_ENV"
-          echo "Build tag: ${BUILD_TAG}"
-
-          # Image short-name : Dockerfile : env-key. The env-key is the
-          # uppercase suffix used by both:
-          #   - the release-it after:bump hook (ARGUS_DIGEST_<KEY>)
-          #   - the cosign signing step (<KEY>_DIGEST)
-          IMAGES=(
-            "scanner-bandit:docker/Dockerfile.bandit:SCANNER_BANDIT"
-            "scanner-opengrep:docker/Dockerfile.opengrep:SCANNER_OPENGREP"
-            "scanner-supply-chain:docker/Dockerfile.supply-chain:SCANNER_SUPPLY_CHAIN"
-            "cli:docker/Dockerfile.cli:CLI"
-            "scanner-mumps:docker/Dockerfile.mumps:SCANNER_MUMPS"
-          )
-
-          # Single source of truth: export the bare image names so the
-          # promote / cosign / release-notes steps below all iterate the
-          # SAME set as the build. Adding a scanner to IMAGES now
-          # propagates everywhere — previously those steps carried their
-          # own hardcoded lists, and a missing entry shipped a release
-          # with an unpromoted image (scanner-mumps had no :VERSION tag,
-          # breaking its pin in argus/containers.py).
-          IMAGE_NAMES=""
-          for entry in "${IMAGES[@]}"; do
-            IFS=':' read -r NAME _ _ <<< "$entry"
-            IMAGE_NAMES="${IMAGE_NAMES:+${IMAGE_NAMES} }${NAME}"
-          done
-          echo "IMAGE_NAMES=${IMAGE_NAMES}" >> "$GITHUB_ENV"
-
-          for entry in "${IMAGES[@]}"; do
-            IFS=':' read -r IMAGE DOCKERFILE KEY <<< "$entry"
-            FULL_REF="${IMAGE_REGISTRY}/${IMAGE}:${BUILD_TAG}"
-            META_FILE="/tmp/${KEY}.metadata.json"
-
-            echo "::group::Building ${IMAGE}"
-            docker buildx build \
-              --push \
-              --platform linux/amd64,linux/arm64 \
-              --tag "${FULL_REF}" \
-              --metadata-file "${META_FILE}" \
-              --label "org.opencontainers.image.revision=${COMMIT_SHA}" \
-              --label "org.opencontainers.image.source=https://github.com/${REPO}" \
-              --file "${DOCKERFILE}" \
-              .
-
-            DIGEST=$(jq -r '."containerimage.digest"' "${META_FILE}")
-            if [ -z "${DIGEST}" ] || [ "${DIGEST}" = "null" ]; then
-              echo "::error::No digest produced for ${IMAGE}"
-              exit 1
-            fi
-            # ARGUS_DIGEST_<KEY> is consumed by the release-it after:bump
-            # hook (scripts/release_it/inject_image_digests.py). <KEY>_DIGEST
-            # is used by the cosign step below.
-            echo "ARGUS_DIGEST_${KEY}=${DIGEST}" >> "$GITHUB_ENV"
-            echo "${KEY}_DIGEST=${DIGEST}" >> "$GITHUB_ENV"
-            echo "Built ${FULL_REF} (${DIGEST})"
-            echo "::endgroup::"
-          done
+          DIGESTS: ${{ needs.index.outputs.digests }}
+          BUILD_TAG: ${{ needs.index.outputs.build_tag }}
+          BUILT_COMMIT: ${{ needs.index.outputs.commit }}
+        run: >-
+          python -m scripts.ci.release_images export
+          --digests "${DIGESTS}"
+          --build-tag "${BUILD_TAG}"
+          --commit "${BUILT_COMMIT}"
 
       # ── Image SBOMs (ADR-489) ────────────────────────────────────────
       # Every image gets three signed CycloneDX documents: one syft SBOM

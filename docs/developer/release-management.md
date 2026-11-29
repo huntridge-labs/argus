@@ -20,7 +20,7 @@ The release system automatically:
 - Updates version references in documentation
 - Runs security checks
 
-All of the above happens inside a **single** `release` job — the container build is a step earlier in the same job, so a build failure stops the pipeline before anything is tagged or published.
+The images are built natively per architecture in two parallel jobs (amd64 on `ubuntu-latest`, arm64 on `ubuntu-24.04-arm`), joined into one multi-arch index per image, and handed to the `release` job by digest. Everything that signs or publishes happens in that one `release` job, which only starts once the images are built, so a build failure stops the pipeline before anything is tagged or published (ADR-592).
 
 ## Configuration
 
@@ -84,26 +84,43 @@ The release configuration is stored in `.release-it.json`:
 ### Pipeline flow (CI)
 
 ```
-push to main (non-chore-release commit)  OR  workflow_dispatch dryRun=false
+push to main (non-chore-release commit)
+       └──►  dry-run job (preview, no side effects)
+
+workflow_dispatch dryRun=false
+       ├──►  build-amd64 (ubuntu-latest)    ┐ build 5 images natively,
+       ├──►  build-arm64 (ubuntu-24.04-arm) ┘ push by digest, no tag, no cache
        │
-       ├──►  dry-run job (parallel preview — no side effects)
-       │
-       └──►  release job (single job, ordered steps):
+       └──►  index job: imagetools create :build-<sha>-<run> per image,
+             check it holds exactly the pushed linux/amd64 + linux/arm64
+             manifests, output the index digests
+                    │
+                    ▼
+             release job (prod environment, ordered steps):
              1. tests
-             2. build 4 multi-arch images → push :build-<sha>-<run>
-                → capture sha256: digests in $GITHUB_ENV
-             3. release-it bump
+             2. load the index digests (checks they were built from this commit)
+             3. SBOMs per image per platform, attested
+             4. release-it bump
                 ├── regex-bumper updates argus/containers.py version segment
                 └── after:bump hook pins <version>@sha256:<digest>
-             4. release-it commit + tag + push (only if version changed)
-             5. re-tag containers :<VERSION> + :latest
-             6. cosign sign images by digest
-             7. build wheel + smoke test
-             8. publish to PyPI (OIDC trusted publishing)
-             9. write GitHub Step Summary
+             5. release-it commit + tag + push (only if version changed)
+             6. re-tag containers :<VERSION> + :latest
+             7. cosign sign images by digest
+             8. build wheel + smoke test
+             9. publish to PyPI (OIDC trusted publishing), then the release
 ```
 
-If step 2 fails, nothing publishes. If release-it (step 3) determines no commits warrant a release, steps 5–9 skip and the `:build-<sha>` tags become orphans (cleaned up by `.github/workflows/ghcr-prune.yml`).
+If a build or the index check fails, nothing publishes. If release-it (step 4) determines no commits warrant a release, steps 6-9 skip and the `:build-<sha>` tags become orphans (cleaned up by `.github/workflows/ghcr-prune.yml`).
+
+### Trying the image build without releasing
+
+`buildOnly: true` runs the two build jobs and the index job, then stops. It never runs release-it, signs or publishes, and works from any branch:
+
+```bash
+gh workflow run release.yml --ref <branch> -f buildOnly=true
+```
+
+The run summary lists each `ghcr.io/huntridge-labs/argus/<image>:build-<sha12>-<run>` index and its digest. Those tags age out with the other `build-*` tags.
 
 ## Release Preview Options
 

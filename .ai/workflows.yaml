@@ -425,15 +425,19 @@ workflows:
       major: npm run release -- major
       prerelease_rc: 'npm run release -- major --preRelease=rc  # for 1.0.0-rc.0'
       try_a_batch: 'Release workflow with releaseType=minor, preReleaseId=rc, then pip install --pre (docs/developer/release-management.md "Trying a big change before it ships")'
+      try_the_image_build: 'gh workflow run release.yml --ref <branch> -f buildOnly=true  # build + index only, never releases (ADR-592)'
     ci_workflow: .github/workflows/release.yml
     prerequisites:
     - All tests passing
     - On main branch
     - Clean working directory
     what_happens:
-    - Tests run inside the single `release` job
-    - 5 multi-arch containers built and pushed to GHCR under :build-<sha>-<run>
-    - 'sha256: index digests captured as ARGUS_DIGEST_* env vars'
+    - 'build-amd64 (ubuntu-latest) and build-arm64 (ubuntu-24.04-arm) build the 5 images natively in parallel
+      and push them by digest, no cache (scripts/ci/release_images.py build, ADR-592)'
+    - 'index job: imagetools create each multi-arch index under :build-<sha>-<run> and check it holds exactly
+      the pushed linux/amd64 + linux/arm64 manifests; digests passed on as job outputs'
+    - 'release job (prod environment): tests, then release_images.py export checks the digests and commit
+      and sets ARGUS_DIGEST_* / <KEY>_DIGEST env vars'
     - 'scripts/ci/image_sboms.py generate: pinned syft scans each pushed platform manifest by digest
       (CycloneDX, linux/amd64 + linux/arm64) and writes an index BOM per image (ADR-489)'
     - actions/attest signs each SBOM (subject = its platform manifest or index digest); image_sboms.py

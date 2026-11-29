@@ -107,6 +107,7 @@ keys:
   - ADR-528
   - ADR-544
   - ADR-555
+  - ADR-592
   errors:
   - ACTION__NOT_FOUND
   - CODEQL_SUMMARY_INVALID_INT_VALUE

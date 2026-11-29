@@ -1,0 +1,59 @@
+id: ADR-592
+title: "Build release images natively per architecture"
+date: '2026-11-29'
+status: proposed
+context: |-
+  The release job built all five images in one step with
+  `docker buildx build --platform linux/amd64,linux/arm64` on an x86 runner,
+  so arm64 ran under QEMU. That step took about 10 of the job's 15 minutes.
+  GitHub now offers native arm64 runners (`ubuntu-24.04-arm`) for public
+  repos.
+decision: |-
+  The Release workflow builds each platform on a runner of that
+  architecture, in two parallel jobs (`build-amd64`, `build-arm64`). Each
+  job pushes its images by digest only, with no tag and no build cache, and
+  passes the digests on as a job output. `scripts/ci/release_images.py
+  build` refuses to run on a runner of the wrong architecture, so a changed
+  `runs-on` fails instead of quietly emulating.
+
+  An `index` job joins both platforms with `docker buildx imagetools create`
+  under the same `build-<sha12>-<run>` tag as before, then checks the index
+  holds exactly one linux/amd64 and one linux/arm64 manifest (the ones just
+  pushed) and nothing else but their attestations. It outputs the index
+  digests, the tag and the commit.
+
+  The `release` job needs `index`. Its first image step checks those
+  outputs and that it checked out the same commit, then writes the same
+  `$GITHUB_ENV` names the old build step did, so SBOMs, attestations,
+  release-it, promote and signing are unchanged. Everything that attests,
+  signs or publishes stays in the one `release` job behind the `prod`
+  environment (ADR-027). The build jobs only hold `packages: write`.
+
+  A `buildOnly` dispatch input runs the build and index jobs and stops, so
+  the build path can be tried on any branch without releasing.
+alternatives_considered:
+- name: A matrix over platforms (or images x platforms)
+  rejected_because: Matrix legs share one set of job outputs, so passing a
+    digest per leg needs per-leg output names or artifacts. Two explicit
+    jobs keep the handoff a plain job output.
+- name: Keep emulation and add a registry or gha build cache
+  rejected_because: The release path stays cache-free on purpose (cache
+    poisoning), and a cold cache still emulates.
+- name: Run the build jobs in the prod environment too
+  rejected_because: Each job in a protected environment asks for its own
+    approval, so a release would need two. The build jobs can only push
+    untagged digests and a build-* tag, which a dispatch from any write-access
+    branch could already do.
+consequences:
+  positive:
+  - arm64 builds run at native speed and in parallel with amd64.
+  - The index is checked against the pushed manifests before anything uses
+    it, and the release job rejects digests from another commit.
+  - "`buildOnly: true` exercises the build path without a release."
+  negative:
+  - Builds start before the prod approval, so a rejected release leaves a
+    build-* tag for ghcr-prune to remove.
+  - Each per-platform push leaves an untagged per-platform index (image plus
+    provenance) that the final index does not reference. ghcr-prune keeps
+    untagged versions, so these add up slowly.
+  - The release job's tests now run after the builds, not before.
