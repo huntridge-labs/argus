@@ -1,6 +1,6 @@
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS builder
 
-ARG OPENGREP_VERSION=1.33.1
+ARG OPENGREP_VERSION=2.0.0
 ARG TARGETARCH
 
 # Fetch to a temp file with retries (transient GitHub 5xx/timeout/conn-reset are
@@ -13,14 +13,14 @@ RUN apk add --no-cache curl && \
     fi && \
     curl -fsSL --retry 5 --retry-delay 2 --retry-connrefused --connect-timeout 10 \
       -o /tmp/opengrep \
-      "https://github.com/opengrep/opengrep/releases/download/v${OPENGREP_VERSION}/opengrep_musllinux_${ARCH}" && \
+      "https://github.com/opengrep/opengrep/releases/download/v${OPENGREP_VERSION}/opengrep_linux_${ARCH}" && \
     install -m 0755 /tmp/opengrep /usr/local/bin/opengrep && \
     rm -f /tmp/opengrep
 
-# musllinux build → alpine base, matching every other Argus image. The
-# previous debian-slim base carried the full Debian package surface
-# (perl, util-linux, ncurses, …) whose no-fix-yet CVEs dominated our own
-# base-image findings.
+# From 2.0.0 opengrep ships one statically linked binary per architecture,
+# so it runs on alpine like every other Argus image. The old debian-slim
+# base carried the full Debian package surface (perl, util-linux, ncurses,
+# …) whose no-fix-yet CVEs dominated our own base-image findings.
 FROM python:3.14.10-alpine@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
 
 LABEL org.opencontainers.image.source="https://github.com/huntridge-labs/argus"
