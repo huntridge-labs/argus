@@ -45,6 +45,16 @@ VERSION_REF_PATTERNS = [
     re.compile(r"HRL_REF:.*\|\| '[^']+'"),
 ]
 
+# ghcr.io/huntridge-labs/argus/<image>:<version> in docs and YAML. Only
+# checked in these file types: Python tests pin old versions on purpose, and
+# argus/containers.py is rewritten by the release-it digest hook.
+IMAGE_REF_PATTERN = re.compile(
+    r'ghcr\.io/huntridge-labs/argus/[\w-]+:\d+\.\d+\.\d+(?:-[\w.-]+)?'
+)
+IMAGE_REF_SUFFIXES = {'.md', '.yml', '.yaml'}
+# Decision records quote the version that was current when they were written.
+IMAGE_REF_HISTORICAL = ('.ai/decisions.yaml', '.ai/decisions/')
+
 
 def _expand_braces(pattern: str) -> list:
     """Expand brace patterns like *.{yml,yaml,md} into multiple patterns."""
@@ -157,8 +167,10 @@ def find_version_refs(repo_root: Path) -> list:
         if not path.is_file():
             continue
 
-        # Skip excluded directories
-        if any(skip in path.parts for skip in SKIP_DIRS):
+        # Skip excluded directories. Relative parts, so a checkout that
+        # lives under a skipped name (e.g. .claude/worktrees/) still scans.
+        rel_parts = path.relative_to(repo_root).parts
+        if any(skip in rel_parts for skip in SKIP_DIRS):
             continue
 
         # Skip excluded files
@@ -178,10 +190,15 @@ def find_version_refs(repo_root: Path) -> list:
         except (UnicodeDecodeError, OSError):
             continue
 
+        patterns = list(VERSION_REF_PATTERNS)
+        if (path.suffix.lower() in IMAGE_REF_SUFFIXES
+                and not rel_path.startswith(IMAGE_REF_HISTORICAL)):
+            patterns.append(IMAGE_REF_PATTERN)
+
         for line_num, line in enumerate(content.splitlines(), 1):
             if IGNORE_MARKER in line:
                 continue
-            for pattern in VERSION_REF_PATTERNS:
+            for pattern in patterns:
                 for match in pattern.finditer(line):
                     refs.append({
                         'file': rel_path,

@@ -49,6 +49,44 @@ class TestExpandBraces:
         assert result == [""]
 
 
+class TestFindImageRefs:
+    """Argus image tags in docs and YAML are version refs too (#608)."""
+
+    IMAGE = "ghcr.io/huntridge-labs/argus/scanner-mumps:1.15.1"
+
+    def test_finds_image_ref_in_markdown(self, tmp_path):
+        (tmp_path / "doc.md").write_text(f"docker run {self.IMAGE}\n")
+        assert [r["text"] for r in find_version_refs(tmp_path)] == [self.IMAGE]
+
+    def test_finds_image_ref_in_yaml(self, tmp_path):
+        (tmp_path / "w.yaml").write_text(f"cmd: docker build -t {self.IMAGE} .\n")
+        assert [r["text"] for r in find_version_refs(tmp_path)] == [self.IMAGE]
+
+    def test_ignores_image_ref_in_python(self, tmp_path):
+        """Tests pin old image versions on purpose."""
+        (tmp_path / "test_x.py").write_text(f'IMG = "{self.IMAGE}"\n')
+        assert find_version_refs(tmp_path) == []
+
+    def test_ignores_non_version_tag(self, tmp_path):
+        (tmp_path / "doc.md").write_text(
+            "ghcr.io/huntridge-labs/argus/scanner-mumps:mumps-preview\n"
+        )
+        assert find_version_refs(tmp_path) == []
+
+    def test_ignores_decision_records(self, tmp_path):
+        (tmp_path / ".ai" / "decisions").mkdir(parents=True)
+        (tmp_path / ".ai" / "decisions" / "ADR-1.yaml").write_text(f"x: {self.IMAGE}\n")
+        (tmp_path / ".ai" / "decisions.yaml").write_text(f"x: {self.IMAGE}\n")
+        assert find_version_refs(tmp_path) == []
+
+    def test_scans_a_checkout_under_a_skipped_dir_name(self, tmp_path):
+        """A worktree at .claude/worktrees/x must still be scanned."""
+        root = tmp_path / ".claude" / "worktrees" / "x"
+        root.mkdir(parents=True)
+        (root / "doc.md").write_text(f"{self.IMAGE}\n")
+        assert len(find_version_refs(root)) == 1
+
+
 class TestFindVersionRefs:
     """Tests for find_version_refs() scanning temp file trees."""
 
