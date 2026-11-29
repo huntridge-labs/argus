@@ -236,6 +236,28 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
+      # The images are built before release-it bumps the version, so ask
+      # release-it (same arguments as the real run below) which version it
+      # will cut, and stamp it into the CLI image (#596). Read-only: the
+      # test hook already ran above, and no GitHub release is touched.
+      # Empty means release-it sees nothing to release.
+      - name: Work out the release version
+        env:
+          RELEASE_TYPE: ${{ github.event.inputs.releaseType }}
+          PRE_RELEASE_ID: ${{ github.event.inputs.preReleaseId || '' }}
+        run: |
+          set -euo pipefail
+          ARGS=(--ci --release-version --hooks.before:init= --no-github.release)
+          if [ "${RELEASE_TYPE}" != "auto" ]; then ARGS+=("${RELEASE_TYPE}"); fi
+          if [ -n "${PRE_RELEASE_ID}" ]; then ARGS+=("--preRelease=${PRE_RELEASE_ID}"); fi
+          NEXT_VERSION=$(pnpm exec release-it "${ARGS[@]}" | tail -n 1)
+          if [ -n "${NEXT_VERSION}" ] && ! echo "${NEXT_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::release-it returned an unexpected version: ${NEXT_VERSION}"
+            exit 1
+          fi
+          echo "NEXT_VERSION=${NEXT_VERSION}" >> "$GITHUB_ENV"
+          echo "Next version: ${NEXT_VERSION:-none (nothing to release)}"
+
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
@@ -288,12 +310,23 @@ jobs:
             FULL_REF="${IMAGE_REGISTRY}/${IMAGE}:${BUILD_TAG}"
             META_FILE="/tmp/${KEY}.metadata.json"
 
+            # Only the CLI image runs argus itself, so only it gets the
+            # version stamp (see "Work out the release version").
+            EXTRA_ARGS=()
+            if [ "${IMAGE}" = "cli" ] && [ -n "${NEXT_VERSION}" ]; then
+              EXTRA_ARGS=(
+                --build-arg "ARGUS_VERSION=${NEXT_VERSION}"
+                --label "org.opencontainers.image.version=${NEXT_VERSION}"
+              )
+            fi
+
             echo "::group::Building ${IMAGE}"
             docker buildx build \
               --push \
               --platform linux/amd64,linux/arm64 \
               --tag "${FULL_REF}" \
               --metadata-file "${META_FILE}" \
+              "${EXTRA_ARGS[@]}" \
               --label "org.opencontainers.image.revision=${COMMIT_SHA}" \
               --label "org.opencontainers.image.source=https://github.com/${REPO}" \
               --file "${DOCKERFILE}" \
@@ -312,6 +345,18 @@ jobs:
             echo "Built ${FULL_REF} (${DIGEST})"
             echo "::endgroup::"
           done
+
+      # Fails before release-it runs, so a bad stamp never gets released.
+      - name: Check the CLI image reports the release version
+        if: env.NEXT_VERSION != ''
+        run: |
+          set -euo pipefail
+          REPORTED=$(docker run --rm "${IMAGE_REGISTRY}/cli@${CLI_DIGEST}" --version | tail -n 1)
+          if [ "${REPORTED}" != "argus ${NEXT_VERSION}" ]; then
+            echo "::error::CLI image reports '${REPORTED}', expected 'argus ${NEXT_VERSION}'"
+            exit 1
+          fi
+          echo "CLI image reports ${REPORTED}"
 
       # ── Image SBOMs (ADR-489) ────────────────────────────────────────
       # Every image gets three signed CycloneDX documents: one syft SBOM
@@ -535,6 +580,10 @@ jobs:
           else
             echo "RELEASED=true" >> "$GITHUB_ENV"
             echo "VERSION=${VERSION_AFTER}" >> "$GITHUB_ENV"
+            # The tag is already pushed here, so warn rather than fail (#596).
+            if [ "$VERSION_AFTER" != "$NEXT_VERSION" ]; then
+              echo "::warning::release-it cut ${VERSION_AFTER} but the CLI image was stamped '${NEXT_VERSION}'. cli:${VERSION_AFTER} will report the wrong version."
+            fi
             # A prerelease (X.Y.Z-rc.N) gets its own tag but never :latest (ADR-500).
             case "$VERSION_AFTER" in
               *-*) echo "PRERELEASE=true" >> "$GITHUB_ENV"; echo "Released prerelease ${VERSION_AFTER}" ;;
