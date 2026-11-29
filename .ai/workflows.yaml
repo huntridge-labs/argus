@@ -292,16 +292,16 @@ workflows:
     - action: Activate virtual environment
       command: source .venv/bin/activate
     - action: Build local scanner images (when branch images are not published yet)
-      command: 'docker build -f docker/Dockerfile.bandit -t ghcr.io/huntridge-labs/argus/scanner-bandit:1.0.0
+      command: 'docker build -f docker/Dockerfile.bandit -t ghcr.io/huntridge-labs/argus/scanner-bandit:1.15.1
         .
 
-        docker build -f docker/Dockerfile.opengrep -t ghcr.io/huntridge-labs/argus/scanner-opengrep:1.0.0
+        docker build -f docker/Dockerfile.opengrep -t ghcr.io/huntridge-labs/argus/scanner-opengrep:1.15.1
         .
 
-        docker build -f docker/Dockerfile.supply-chain -t ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.0.0
+        docker build -f docker/Dockerfile.supply-chain -t ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.15.1
         .
 
-        docker build -f docker/Dockerfile.cli -t ghcr.io/huntridge-labs/argus/cli:1.0.0 .
+        docker build -f docker/Dockerfile.cli -t ghcr.io/huntridge-labs/argus/cli:1.15.1 .
 
         '
       note: Only required if `argus scan` cannot pull custom ghcr.io/huntridge-labs/argus images.
@@ -553,10 +553,10 @@ quick_reference:
   pre_commit_all: pre-commit run --all-files
   release: npm run release
   format: npm run format
-  build_custom_images: docker build -f docker/Dockerfile.bandit -t ghcr.io/huntridge-labs/argus/scanner-bandit:1.0.0
-    . && docker build -f docker/Dockerfile.opengrep -t ghcr.io/huntridge-labs/argus/scanner-opengrep:1.0.0
-    . && docker build -f docker/Dockerfile.supply-chain -t ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.0.0
-    . && docker build -f docker/Dockerfile.cli -t ghcr.io/huntridge-labs/argus/cli:1.0.0 .
+  build_custom_images: docker build -f docker/Dockerfile.bandit -t ghcr.io/huntridge-labs/argus/scanner-bandit:1.15.1
+    . && docker build -f docker/Dockerfile.opengrep -t ghcr.io/huntridge-labs/argus/scanner-opengrep:1.15.1
+    . && docker build -f docker/Dockerfile.supply-chain -t ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.15.1
+    . && docker build -f docker/Dockerfile.cli -t ghcr.io/huntridge-labs/argus/cli:1.15.1 .
   docsite_validate: cd scripts && python -m docsite --validate
   docsite_build: cd scripts && python -m docsite --output-dir /tmp/argus-docs
   docsite_preview: cd scripts && python -m docsite --output-dir /tmp/argus-docs && cd /tmp/argus-docs

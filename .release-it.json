@@ -205,7 +205,8 @@
             "docs/**/*.md",
             "examples/**/*.{yml,yaml,md}",
             ".github/workflows/**/*.yml",
-            "*.md"
+            "*.md",
+            ".ai/workflows.yaml"
           ],
           "search": {
             "pattern": "(ghcr\\.io/huntridge-labs/argus/[\\w-]+:)\\d+\\.\\d+\\.\\d+(?:-[\\w.-]+)?",

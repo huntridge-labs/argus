@@ -66,7 +66,7 @@ gitleaks a remote URL or `--diagnostics`, these rules stop being true.
   statement to one binary, so the statements hid the same CVEs in any Go
   binary built with those versions. The trivy `paths` and grype
   `package.location` fields scope each rule to `usr/local/bin/gitleaks`.
-  Checked 2026-10-22 against `ghcr.io/huntridge-labs/argus/cli:1.12.8`: the
+  Checked 2026-10-22 against `ghcr.io/huntridge-labs/argus/cli:1.12.8`: the <!-- release-it-ignore: dated record -->
   same rules pointed at `usr/local/bin/actionlint` leave the gitleaks
   findings visible.
 - **Path spelling differs per tool.** trivy `paths` have no leading slash
