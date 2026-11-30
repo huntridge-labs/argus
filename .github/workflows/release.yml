@@ -235,12 +235,52 @@ jobs:
         run: pnpm test
 
       - name: Configure Git
+        # The release commit must be signed (#616). An unsigned commit on
+        # main breaks every PR branch that later updates from main, because
+        # the "signed commits" ruleset rejects it on the PR branch.
+        # GitHub verifies an SSH signature only when the key is a signing
+        # key on the committer's account and the committer email belongs
+        # to that account, so the name and email come from the same setup.
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          BOT_NAME: ${{ vars.RELEASE_BOT_NAME }}
+          BOT_EMAIL: ${{ vars.RELEASE_BOT_EMAIL }}
         run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::warning::RELEASE_SIGNING_KEY is not set, so the release commit will be unsigned and PR branches will not be able to update from main (#616). See docs/developer/release-management.md."
+            git config --global user.name "github-actions[bot]"
+            git config --global user.email "github-actions[bot]@users.noreply.github.com"
+            exit 0
+          fi
+
+          if [ -z "$BOT_NAME" ] || [ -z "$BOT_EMAIL" ]; then
+            echo "::error::RELEASE_SIGNING_KEY is set but RELEASE_BOT_NAME or RELEASE_BOT_EMAIL is not. GitHub can't verify the signature without the key owner's name and email."
+            exit 1
+          fi
+
+          KEY_FILE="${RUNNER_TEMP}/release_signing_key"
+          # Strip CRs in case the key was pasted from Windows, and check it
+          # parses now rather than at release-it's commit, after the image
+          # stamp and SBOM attestations already happened. The file is
+          # removed straight after the check so the third-party actions
+          # before release-it can't read it; "Write the signing key"
+          # puts it back just before release-it.
+          (umask 077 && printf '%s\n' "$SIGNING_KEY" | tr -d '\r' > "$KEY_FILE")
+          if ! ssh-keygen -y -f "$KEY_FILE" > /dev/null; then
+            rm -f "$KEY_FILE"
+            echo "::error::RELEASE_SIGNING_KEY is not a valid unencrypted SSH private key."
+            exit 1
+          fi
+          rm -f "$KEY_FILE"
+          git config --global user.name "$BOT_NAME"
+          git config --global user.email "$BOT_EMAIL"
+          git config --global gpg.format ssh
+          git config --global user.signingkey "$KEY_FILE"
+          git config --global commit.gpgsign true
+          git config --global tag.gpgsign true
 
       # The images main built still carry the previous version, and
       # release-it only bumps it later, so ask release-it (same arguments as
@@ -492,6 +532,18 @@ jobs:
           echo "VERSION_BEFORE=${VERSION_BEFORE}" >> "$GITHUB_ENV"
           echo "Pre-release version: ${VERSION_BEFORE}"
 
+      - name: Write the signing key
+        # Configure Git checked the key and removed it. Write it back only
+        # for release-it's commit and tag; "Remove the signing key" deletes
+        # it again afterwards.
+        env:
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            exit 0
+          fi
+          (umask 077 && printf '%s\n' "$SIGNING_KEY" | tr -d '\r' > "${RUNNER_TEMP}/release_signing_key")
+
       - name: Release (Auto)
         if: github.event.inputs.releaseType == 'auto'
         env:
@@ -518,6 +570,12 @@ jobs:
           else
             pnpm run release:ci "$RELEASE_TYPE"
           fi
+
+      - name: Remove the signing key
+        # Nothing commits or tags after release-it, so later steps
+        # (third-party actions included) don't need to see the key.
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release_signing_key"
 
       - name: Capture released version
         run: |
