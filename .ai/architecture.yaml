@@ -1128,6 +1128,10 @@ directory_structure:
   scripts/ci/adr_records.py: ADR check (CI job ADR Records), read-time ADR index (list) and scaffold (new)
   scripts/ci/image_sboms.py: 'Release job: per-platform + index CycloneDX SBOMs for the built images
     (pinned syft, by digest) and checks of their actions/attest bundles (ADR-489)'
+  scripts/ci/release_images.py: 'Build Images workflow: native per-platform image builds pushed by digest, the
+    checked multi-arch index, and the sha-<12> tag per commit, new or re-tagged (ADR-598)'
+  scripts/ci/image_changes.py: 'Build Images workflow: which images a main commit rebuilds, from each Dockerfile''s
+    COPY inputs and the previous commit''s sha- tags (ADR-598)'
   scripts/ci/package_sbom.py: 'Release job: runtime-only CycloneDX SBOM for the PyPI wheel (uv export, no dev group,
     extras scoped optional) and the check of its actions/attest bundle (ADR-528)'
   .github/actions/*/schemas/: JSON schemas co-located with each action

@@ -28,6 +28,7 @@ keys:
   - argus_scanner_selection_skill
   - audit_local_venv_advisories
   - basic_security_scan
+  - build_images
   - container_scanning
   - container_scanning_foreign_architecture
   - container_scanning_private_registry
