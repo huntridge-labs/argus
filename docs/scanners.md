@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: huntridge-labs/argus/.github/actions/scanner-gitleaks@1.15.1
+      - uses: huntridge-labs/argus/.github/actions/scanner-gitleaks@1.15.2-rc.0
         with:
           enable_code_security: true
           fail_on_severity: high
@@ -357,7 +357,7 @@ The scanner needs a compiled `mumps.so` shared library. The `scanner-mumps` cont
 2. **Container, directly.** No Python or Argus install at all:
    ```bash
    docker run --rm -v "$PWD:/workspace:ro" \
-     ghcr.io/huntridge-labs/argus/scanner-mumps:1.15.1 \
+     ghcr.io/huntridge-labs/argus/scanner-mumps:1.15.2-rc.0 \
      scan mumps --path /workspace
    ```
 
@@ -866,7 +866,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: huntridge-labs/argus/.github/actions/scanner-zap@1.15.1
+      - uses: huntridge-labs/argus/.github/actions/scanner-zap@1.15.2-rc.0
         with:
           zap_config_file: .github/zap-config.yml
 ```
@@ -1235,7 +1235,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: huntridge-labs/argus/.github/actions/scanner-zap@1.15.1
+      - uses: huntridge-labs/argus/.github/actions/scanner-zap@1.15.2-rc.0
         with:
           zap_scan_mode: url
           zap_target_urls: https://example.com

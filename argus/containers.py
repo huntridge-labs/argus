@@ -73,10 +73,10 @@ OFFICIAL_IMAGES = {
 # Custom images built and published by Argus to ghcr.io/huntridge-labs/argus/
 # Versions managed by release-it regex bumper
 CUSTOM_IMAGES = {
-    "bandit": "ghcr.io/huntridge-labs/argus/scanner-bandit:1.15.1@sha256:7fbb84279d6cdd4ec0d70f97da889ba5b6d4889b4c1b64788887d9e09b1c544d",
-    "semgrep": "ghcr.io/huntridge-labs/argus/scanner-opengrep:1.15.1@sha256:64169e8d879428133f210d43efbf8209ee13041fd3fd78e149906b5cafed5776",
-    "supply-chain": "ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.15.1@sha256:c9d9847448391be6377c3da2903a10f08e87784ff9cdec0db0b5ac26252b4ef8",
-    "cli": "ghcr.io/huntridge-labs/argus/cli:1.15.1@sha256:1114546d18688c9ac0064420c34f25d037eac18fbb1ef734a63e842a2edc1dfb",
+    "bandit": "ghcr.io/huntridge-labs/argus/scanner-bandit:1.15.2-rc.0@sha256:3d8c58ff33d884fa80941fe622a3abc50cef330d05a0e9f94d25e538f5b24d9d",
+    "semgrep": "ghcr.io/huntridge-labs/argus/scanner-opengrep:1.15.2-rc.0@sha256:7b13649f7db564cc6a2bc24866fdacf07f7fced8d71ffeb99afebefbdf9d632f",
+    "supply-chain": "ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.15.2-rc.0@sha256:8d66e9b61ddf3129b1cf1b8fc4abf063f3aa2bcc6076b028895382555ef9bebe",
+    "cli": "ghcr.io/huntridge-labs/argus/cli:1.15.2-rc.0@sha256:d0914e7eabc21cd5cbfac6ce0af4a8f81ac50177566e868956f59a71fd722114",
     # PRE-MERGE PREVIEW. The MUMPS scanner image is published from the
     # feat/scanner-m-mumps branch under the mutable ``mumps-preview`` tag
     # so testers can run ``argus scan mumps`` with zero local toolchain
@@ -86,7 +86,7 @@ CUSTOM_IMAGES = {
     # rewrites this line to the versioned ``scanner-mumps:<version>`` tag
     # + release digest. The digest pin below is still the content-hash
     # gate the manifest check verifies.
-    "mumps": "ghcr.io/huntridge-labs/argus/scanner-mumps:1.15.1@sha256:7b8f3109f481c3735c14448253d7e3fd906e2f9dd90d14eb75cdfaebba37f2ec",
+    "mumps": "ghcr.io/huntridge-labs/argus/scanner-mumps:1.15.2-rc.0@sha256:9010a0458306f4da38782746d871374487fb47c4be2fcc58f9b0049ad808f026",
 }
 
 

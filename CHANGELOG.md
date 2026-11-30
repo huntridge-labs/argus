@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [1.15.2-rc.0](https://github.com/huntridge-labs/argus/compare/1.15.1...1.15.2-rc.0) (2026-11-30)
+
+### Bug Fixes
+
+* **ci:** skip the container summary on cancelled runs ([#612](https://github.com/huntridge-labs/argus/issues/612)) ([cfc51ab](https://github.com/huntridge-labs/argus/commit/cfc51ab2254fd30c090183e364a0ee8af3cc430d)), closes [#610](https://github.com/huntridge-labs/argus/issues/610)
+* **release:** stamp the release version into the CLI image ([#597](https://github.com/huntridge-labs/argus/issues/597)) ([6cf824b](https://github.com/huntridge-labs/argus/commit/6cf824b00d591e1fafeb9589aa2e1acb0ac89c23)), closes [#596](https://github.com/huntridge-labs/argus/issues/596)
+
+### Documentation
+
+* **adr:** build images on merge to main, promote them at release ([#603](https://github.com/huntridge-labs/argus/issues/603)) ([27b4dfa](https://github.com/huntridge-labs/argus/commit/27b4dfab3287e747dabab5021204c5b270714c7b)), references [#598](https://github.com/huntridge-labs/argus/issues/598)
+
+### Continuous Integration
+
+* build and push images on merge to main ([#604](https://github.com/huntridge-labs/argus/issues/604)) ([0026628](https://github.com/huntridge-labs/argus/commit/0026628a2d7e8019d88b48fe910f57c94c8e637b)), closes [#599](https://github.com/huntridge-labs/argus/issues/599)
+* **build-images:** reuse tags from the nearest built commit ([#613](https://github.com/huntridge-labs/argus/issues/613)) ([0060ae3](https://github.com/huntridge-labs/argus/commit/0060ae30664d023f4be6a9cd3679a063e9f4589d)), closes [#611](https://github.com/huntridge-labs/argus/issues/611)
+* cancel superseded PR runs in five workflows ([#589](https://github.com/huntridge-labs/argus/issues/589)) ([ffaa223](https://github.com/huntridge-labs/argus/commit/ffaa223e5be75bd9e612d04bf5fcda2b88370039))
+* **ghcr-prune:** prune sha- tags and unreferenced untagged versions ([#605](https://github.com/huntridge-labs/argus/issues/605)) ([a40f3ab](https://github.com/huntridge-labs/argus/commit/a40f3ab56f9eebe91a4c98042fbbfea628c6e264)), closes [#608](https://github.com/huntridge-labs/argus/issues/608)
+* **release:** promote merge-built images instead of rebuilding ([#606](https://github.com/huntridge-labs/argus/issues/606)) ([9d7cc62](https://github.com/huntridge-labs/argus/commit/9d7cc624fb7e2ef326fc47d724ca23e91c3e2b33)), closes [#600](https://github.com/huntridge-labs/argus/issues/600), references [#600](https://github.com/huntridge-labs/argus/issues/600)
+* **release:** stamp the CLI version as a layer on the promoted image ([#607](https://github.com/huntridge-labs/argus/issues/607)) ([8fb66ba](https://github.com/huntridge-labs/argus/commit/8fb66bab32f44402bfc514bdf821f92279252318)), closes [#601](https://github.com/huntridge-labs/argus/issues/601)
+* run oldest and newest Python on PRs, full matrix nightly ([#591](https://github.com/huntridge-labs/argus/issues/591)) ([74c12ab](https://github.com/huntridge-labs/argus/commit/74c12abe02d6c62946e6b40e0197e1e14b6a17ae))
+* stop re-running PR checks on push to main, add merge_group ([#594](https://github.com/huntridge-labs/argus/issues/594)) ([5728c4e](https://github.com/huntridge-labs/argus/commit/5728c4e3df02385aacf77835958f224f4e85ad8d))
+
 ## [1.15.1](https://github.com/huntridge-labs/argus/compare/1.15.1-rc.0...1.15.1) (2026-11-29)
 
 ### Bug Fixes
