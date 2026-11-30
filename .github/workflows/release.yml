@@ -262,7 +262,14 @@ jobs:
           fi
 
           KEY_FILE="${RUNNER_TEMP}/release_signing_key"
-          (umask 077 && printf '%s\n' "$SIGNING_KEY" > "$KEY_FILE")
+          # Strip CRs in case the key was pasted from Windows, and check it
+          # parses now rather than at release-it's commit, after the image
+          # stamp and SBOM attestations already happened.
+          (umask 077 && printf '%s\n' "$SIGNING_KEY" | tr -d '\r' > "$KEY_FILE")
+          if ! ssh-keygen -y -f "$KEY_FILE" > /dev/null; then
+            echo "::error::RELEASE_SIGNING_KEY is not a valid unencrypted SSH private key."
+            exit 1
+          fi
           git config --global user.name "$BOT_NAME"
           git config --global user.email "$BOT_EMAIL"
           git config --global gpg.format ssh
@@ -546,6 +553,12 @@ jobs:
           else
             pnpm run release:ci "$RELEASE_TYPE"
           fi
+
+      - name: Remove the signing key
+        # Nothing commits or tags after release-it, so later steps
+        # (third-party actions included) don't need to see the key.
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release_signing_key"
 
       - name: Capture released version
         run: |
