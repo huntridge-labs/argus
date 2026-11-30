@@ -2,13 +2,18 @@
 """Decide which release images the Build Images workflow has to rebuild (ADR-598).
 
 An image is rebuilt when any file it is built from changed between the
-previous main commit and this one: its Dockerfile, every path the
+previous built commit and this one: its Dockerfile, every path the
 Dockerfile copies from the build context, or a file that shapes every build
-(the workflow, the build script, ``.dockerignore``). It is also rebuilt
-whenever the answer can't be trusted: no usable previous commit (first
-push, force push, manual run) or no ``sha-<12>`` tag for that commit on
-the registry. Unchanged images are re-tagged from the previous commit
-instead of rebuilt.
+(the workflow, the build script, ``.dockerignore``). Unchanged images are
+re-tagged from the previous built commit instead of rebuilt.
+
+The previous built commit is the nearest one, walking first-parent history
+from ``--before`` (at most ``MAX_WALK`` commits), that has a ``sha-<12>`` tag
+on the registry for every image. ``--before`` itself often has none: release
+commits are skipped by the workflow and a queued run can be dropped when
+merges land close together. Everything is rebuilt when the answer can't be
+trusted: no usable ``--before`` (first push, force push, manual run) or no
+fully tagged commit within the walk.
 
 Writes ``rebuild`` (JSON list of image names, release order) and
 ``previous`` (the previous commit, or empty) to ``$GITHUB_OUTPUT``.
@@ -35,6 +40,9 @@ SHARED_INPUTS = (
     "scripts/ci/release_images.py",
     ".dockerignore",
 )
+# How many first-parent commits, starting at ``--before``, to search for one
+# whose images are all tagged.
+MAX_WALK = 20
 COPY_RE = re.compile(r"^\s*(?:COPY|ADD)\s+(.*)$", re.IGNORECASE)
 
 
@@ -67,8 +75,9 @@ def touches(changed: list[str], inputs: tuple[str, ...]) -> list[str]:
 def plan(changed: list[str] | None, previous: str, tag_exists, root: Path = Path(".")) -> dict[str, str]:
     """image -> why it is rebuilt; images missing from the result are reused.
 
-    ``changed`` is None when the diff is unavailable; ``tag_exists(image)``
-    says whether the previous commit's ``sha-`` tag is on the registry.
+    ``changed`` is None when there is no previous built commit;
+    ``tag_exists(image)`` says whether ``previous``'s ``sha-`` tag is on the
+    registry.
     """
     reasons = {}
     for image, dockerfile in IMAGES:
@@ -81,6 +90,26 @@ def plan(changed: list[str] | None, previous: str, tag_exists, root: Path = Path
             if hits:
                 reasons[image] = f"changed: {hits[0]}"
     return reasons
+
+
+def first_parent_walk(start: str, limit: int = MAX_WALK) -> list[str]:
+    """``start`` and its first-parent ancestors, nearest first; empty if ``start`` is unusable."""
+    if not COMMIT_RE.fullmatch(start) or set(start) == {"0"}:
+        return []
+    known = subprocess.run(["git", "cat-file", "-e", f"{start}^{{commit}}"], capture_output=True)
+    if known.returncode != 0:
+        return []
+    return run(["git", "rev-list", "--first-parent", f"--max-count={limit}", start]).decode().split()
+
+
+def nearest_built_commit(start: str, fully_tagged, limit: int = MAX_WALK) -> str | None:
+    """The nearest commit from ``start`` where ``fully_tagged(commit)`` holds, or None."""
+    for position, commit in enumerate(first_parent_walk(start, limit)):
+        if fully_tagged(commit):
+            print(f"previous built commit: {commit[:12]} ({position} first-parent steps before {start[:12]})")
+            return commit
+        print(f"skip {commit[:12]}: not every image has {sha_tag(commit)}")
+    return None
 
 
 def changed_files(before: str, sha: str) -> list[str] | None:
@@ -97,6 +126,11 @@ def tag_on_registry(registry: str, image: str, tag: str) -> bool:
     result = subprocess.run(["docker", "buildx", "imagetools", "inspect", "--raw",
                              f"{registry}/{image}:{tag}"], capture_output=True)
     return result.returncode == 0
+
+
+def all_images_tagged(registry: str, commit: str) -> bool:
+    tag = sha_tag(commit)
+    return all(tag_on_registry(registry, image, tag) for image, _ in IMAGES)
 
 
 def write_summary(path: str | None, reasons: dict[str, str]) -> None:
@@ -118,10 +152,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if not COMMIT_RE.fullmatch(args.sha):
             raise ReleaseImageError(f"commit {args.sha!r} is not a full sha")
-        changed = changed_files(args.before, args.sha)
-        previous = args.before if changed is not None else ""
-        tag = sha_tag(previous) if previous else ""
-        reasons = plan(changed, previous, lambda image: tag_on_registry(args.registry, image, tag))
+        previous = nearest_built_commit(args.before, lambda c: all_images_tagged(args.registry, c)) or ""
+        changed = changed_files(previous, args.sha) if previous else None
+        if not previous:
+            print(f"no fully tagged commit within {MAX_WALK} of {args.before or 'nothing'}, rebuilding all")
+        reasons = plan(changed, previous, lambda image: True)
     except ReleaseImageError as exc:
         print(f"::error::{exc}", file=sys.stderr)
         return 1

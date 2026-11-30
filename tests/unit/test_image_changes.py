@@ -113,12 +113,62 @@ class TestChangedFiles:
         assert ic.changed_files(before, self.git(repo, "rev-parse", "HEAD")) is None
 
 
+class TestNearestBuiltCommit:
+    def git(self, repo, *args):
+        return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    @pytest.fixture
+    def history(self, tmp_path, monkeypatch):
+        """Ten commits, oldest first; returns their shas."""
+        self.git(tmp_path, "init", "-q", "-b", "main")
+        shas = []
+        for number in range(10):
+            (tmp_path / "a.txt").write_text(str(number))
+            self.git(tmp_path, "add", ".")
+            self.git(tmp_path, "commit", "-qm", f"c{number}")
+            shas.append(self.git(tmp_path, "rev-parse", "HEAD"))
+        monkeypatch.chdir(tmp_path)
+        return shas
+
+    def test_before_itself_is_used_when_it_is_fully_tagged(self, history):
+        assert ic.nearest_built_commit(history[-1], lambda commit: True) == history[-1]
+
+    def test_skips_an_untagged_release_commit_to_its_parent(self, history):
+        tagged = {history[-2]}
+        assert ic.nearest_built_commit(history[-1], lambda commit: commit in tagged) == history[-2]
+
+    def test_picks_the_nearest_of_several_tagged_ancestors(self, history):
+        tagged = {history[2], history[5]}
+        assert ic.nearest_built_commit(history[-1], lambda commit: commit in tagged) == history[5]
+
+    def test_cap_reached_finds_nothing(self, history):
+        assert ic.nearest_built_commit(history[-1], lambda commit: commit == history[0], limit=5) is None
+
+    def test_a_commit_just_inside_the_cap_is_found(self, history):
+        assert ic.nearest_built_commit(history[-1], lambda commit: commit == history[5], limit=5) == history[5]
+
+    @pytest.mark.parametrize("start", ["", "0" * 40, "abc", "e" * 40])
+    def test_unusable_start_finds_nothing(self, history, start):
+        assert ic.nearest_built_commit(start, lambda commit: True) is None
+
+    def test_partial_tags_do_not_count(self, monkeypatch):
+        tagged = {("cli", "sha-fedcba987654")}
+        monkeypatch.setattr(ic, "tag_on_registry", lambda reg, image, tag: (image, tag) in tagged)
+        assert ic.all_images_tagged(REGISTRY, BEFORE) is False
+
+    def test_every_image_tagged_counts(self, monkeypatch):
+        monkeypatch.setattr(ic, "tag_on_registry", lambda reg, image, tag: tag == "sha-fedcba987654")
+        assert ic.all_images_tagged(REGISTRY, BEFORE) is True
+
+
 class TestMain:
     def run_main(self, tmp_path, monkeypatch, before, changed, tag_exists=True):
         out, summary = tmp_path / "out", tmp_path / "summary"
         monkeypatch.setenv("GITHUB_OUTPUT", str(out))
         monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
         monkeypatch.setattr(ic, "changed_files", lambda b, s: changed)
+        monkeypatch.setattr(ic, "first_parent_walk", lambda start, limit=ic.MAX_WALK: [start] if start else [])
         checked = []
         monkeypatch.setattr(ic, "tag_on_registry", lambda reg, image, tag: checked.append((image, tag)) or tag_exists)
         monkeypatch.chdir(ROOT)
@@ -136,6 +186,23 @@ class TestMain:
     def test_no_previous_commit_rebuilds_all_and_reports_none(self, tmp_path, monkeypatch):
         code, outputs, _, checked = self.run_main(tmp_path, monkeypatch, "", None)
         assert code == 0 and not checked
+        assert json.loads(outputs["rebuild"]) == list(IMAGE_NAMES)
+        assert outputs["previous"] == ""
+
+    def test_untagged_before_falls_back_to_the_nearest_tagged_ancestor(self, tmp_path, monkeypatch):
+        parent = "1" * 40
+        monkeypatch.setattr(ic, "first_parent_walk", lambda start, limit=ic.MAX_WALK: [start, parent])
+        monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+        monkeypatch.setattr(ic, "tag_on_registry", lambda reg, image, tag: tag == f"sha-{parent[:12]}")
+        seen = []
+        monkeypatch.setattr(ic, "changed_files", lambda b, s: seen.append(b) or ["docs/x.md"])
+        monkeypatch.chdir(ROOT)
+        assert ic.main(["--registry", REGISTRY, "--sha", SHA, "--before", BEFORE]) == 0
+        outputs = dict(line.split("=", 1) for line in (tmp_path / "out").read_text().splitlines())
+        assert seen == [parent] and outputs == {"rebuild": "[]", "previous": parent}
+
+    def test_no_tagged_commit_within_the_walk_rebuilds_all(self, tmp_path, monkeypatch):
+        _, outputs, _, _ = self.run_main(tmp_path, monkeypatch, BEFORE, ["docs/x.md"], tag_exists=False)
         assert json.loads(outputs["rebuild"]) == list(IMAGE_NAMES)
         assert outputs["previous"] == ""
 
