@@ -8,14 +8,17 @@
 #   changes ─┬─► build-amd64 (ubuntu-latest)    ─┐
 #            └─► build-arm64 (ubuntu-24.04-arm) ─┴─► index
 #
-# - changes: which images' inputs changed since the previous main commit
-#   (scripts/ci/image_changes.py).
+# - changes: which images' inputs changed since the nearest earlier main
+#   commit that has every image's ``sha-`` tag (scripts/ci/image_changes.py).
+#   It walks first-parent history from the push's "before" commit (up to 20
+#   commits, hence fetch-depth 0), because release commits and dropped
+#   queued runs leave commits with no tags.
 # - build-*: build the changed images for one platform on a runner of that
 #   platform and push them by digest, no tag, no cache.
 # - index: join the two platforms into one multi-arch index per rebuilt
 #   image and tag it ``sha-<12>``. Unchanged images get the same tag on
-#   their previous index (a re-tag, no rebuild). Every index is checked to
-#   hold exactly linux/amd64 and linux/arm64.
+#   their index on that earlier commit (a re-tag, no rebuild). Every index
+#   is checked to hold exactly linux/amd64 and linux/arm64.
 #
 # This workflow only pushes unsigned digests and ``sha-`` tags. It has no
 # id-token, attestation or cosign access: signing, attesting and version
@@ -23,7 +26,7 @@
 #
 # Run it by hand (Actions -> Build Images -> Run workflow) to build every
 # image for any branch. A manual run has no previous commit, so it
-# rebuilds everything.
+# rebuilds everything. So does a push with no fully tagged commit in the walk.
 
 name: Build Images
 

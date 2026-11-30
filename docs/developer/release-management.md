@@ -26,7 +26,7 @@ All of the above happens inside a **single** `release` job — the container bui
 
 Images are built when code merges, not when it releases (ADR-598). The **Build Images** workflow (`.github/workflows/build-images.yml`) runs on every push to `main` except the `chore(release):` commit:
 
-- It rebuilds the images whose inputs changed since the previous main commit: the image's Dockerfile, every path that Dockerfile `COPY`s, or the workflow and build script. `scripts/ci/image_changes.py` makes that call. No previous commit, or no `sha-<12>` tag for it, rebuilds everything.
+- It rebuilds the images whose inputs changed since the nearest earlier main commit that has a `sha-<12>` tag for every image: the image's Dockerfile, every path that Dockerfile `COPY`s, or the workflow and build script. `scripts/ci/image_changes.py` makes that call. That commit is found by walking first-parent history from the push's `before` commit, up to 20 commits, so a skipped release commit or a dropped queued run doesn't force a full rebuild. Unchanged images are re-tagged from it. A release commit bumps `argus/__init__.py` and `argus/containers.py`, so the CLI image still rebuilds after one. No usable `before`, or no fully tagged commit within 20, rebuilds everything.
 - Each rebuilt image is built natively on `ubuntu-latest` (amd64) and `ubuntu-24.04-arm` (arm64), pushed by digest with no cache, then joined into one multi-arch index tagged `sha-<first 12 chars of the commit>`.
 - Unchanged images get the new `sha-<12>` tag on their previous index (a re-tag, no rebuild), so every main commit has a full set.
 - Every index is checked to hold exactly linux/amd64 and linux/arm64.
