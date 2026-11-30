@@ -264,12 +264,17 @@ jobs:
           KEY_FILE="${RUNNER_TEMP}/release_signing_key"
           # Strip CRs in case the key was pasted from Windows, and check it
           # parses now rather than at release-it's commit, after the image
-          # stamp and SBOM attestations already happened.
+          # stamp and SBOM attestations already happened. The file is
+          # removed straight after the check so the third-party actions
+          # before release-it can't read it; "Write the signing key"
+          # puts it back just before release-it.
           (umask 077 && printf '%s\n' "$SIGNING_KEY" | tr -d '\r' > "$KEY_FILE")
           if ! ssh-keygen -y -f "$KEY_FILE" > /dev/null; then
+            rm -f "$KEY_FILE"
             echo "::error::RELEASE_SIGNING_KEY is not a valid unencrypted SSH private key."
             exit 1
           fi
+          rm -f "$KEY_FILE"
           git config --global user.name "$BOT_NAME"
           git config --global user.email "$BOT_EMAIL"
           git config --global gpg.format ssh
@@ -526,6 +531,18 @@ jobs:
           VERSION_BEFORE=$(node -p "require('./package.json').version")
           echo "VERSION_BEFORE=${VERSION_BEFORE}" >> "$GITHUB_ENV"
           echo "Pre-release version: ${VERSION_BEFORE}"
+
+      - name: Write the signing key
+        # Configure Git checked the key and removed it. Write it back only
+        # for release-it's commit and tag; "Remove the signing key" deletes
+        # it again afterwards.
+        env:
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            exit 0
+          fi
+          (umask 077 && printf '%s\n' "$SIGNING_KEY" | tr -d '\r' > "${RUNNER_TEMP}/release_signing_key")
 
       - name: Release (Auto)
         if: github.event.inputs.releaseType == 'auto'
