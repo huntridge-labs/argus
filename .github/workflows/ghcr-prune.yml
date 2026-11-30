@@ -1,12 +1,13 @@
-# Nightly cleanup of non-semver GHCR tags.
+# Nightly cleanup of GHCR images.
 #
-# Keeps semver tags (1.0.0, 1.0.0-rc.1, etc.) and `latest` forever;
-# deletes everything else (e.g. `build-<sha>`, `pr-<n>`) older than
-# KEEP_DAYS. The release pipeline pushes intermediate `build-<sha>`
-# tags before promotion — this workflow stops them from accumulating.
+# Keeps semver tags (1.0.0, 1.0.0-rc.1, etc.), `latest`, and any version that
+# carries one of them, forever. Deletes other tags (`sha-<commit>` from merge
+# builds, `build-<sha>`, `pr-<n>`) older than KEEP_DAYS. Deletes an untagged
+# version only when it is older than KEEP_DAYS and no kept version references
+# it; if references can't be read for a package, its untagged versions stay.
 #
-# Trigger manually with `dryRun: true` to preview the deletion list
-# before letting it run unattended.
+# A manual run defaults to a dry run, which lists what would be deleted and
+# deletes nothing. The nightly schedule always deletes.
 
 name: GHCR Cleanup
 
@@ -21,7 +22,7 @@ on:
         default: true
         type: boolean
       keepDays:
-        description: 'Keep non-semver tags newer than this many days'
+        description: 'Keep non-release tags and untagged versions newer than this many days'
         required: false
         default: '14'
         type: string
@@ -32,7 +33,7 @@ permissions:
 
 jobs:
   prune:
-    name: Prune non-semver tags
+    name: Prune old tags and untagged versions
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

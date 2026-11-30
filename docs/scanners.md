@@ -357,7 +357,7 @@ The scanner needs a compiled `mumps.so` shared library. The `scanner-mumps` cont
 2. **Container, directly.** No Python or Argus install at all:
    ```bash
    docker run --rm -v "$PWD:/workspace:ro" \
-     ghcr.io/huntridge-labs/argus/scanner-mumps:mumps-preview \
+     ghcr.io/huntridge-labs/argus/scanner-mumps:1.15.1 \
      scan mumps --path /workspace
    ```
 
