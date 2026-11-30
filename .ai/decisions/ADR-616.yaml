@@ -1,0 +1,48 @@
+id: ADR-616
+title: "Sign release commits with an SSH key"
+date: '2026-11-30'
+status: proposed
+context: |-
+  The Release workflow makes its `chore(release): X.Y.Z` commit with
+  plain git in the runner and pushes it to main, so the commit is
+  unsigned. The "signed commits" ruleset requires verified signatures on
+  every commit pushed to a branch. Once an unsigned release commit is on
+  main, any PR branch that merges or rebases onto main brings it in and
+  the push is rejected (GH013), and the PR's "Update branch" button fails
+  too. A brand-new branch cut from main pushes fine. Each release adds
+  another unsigned commit (#616).
+
+  RELEASE_BOT_TOKEN, which the workflow pushes with, is a fine-grained
+  PAT owned by a person, not a GitHub App or bot account.
+decision: |-
+  - The Configure Git step in release.yml signs commits and tags with an
+    SSH key from the `RELEASE_SIGNING_KEY` secret in the `prod`
+    environment (`gpg.format ssh`, `commit.gpgsign`, `tag.gpgsign`).
+  - The committer name and email come from the `RELEASE_BOT_NAME` and
+    `RELEASE_BOT_EMAIL` variables. GitHub verifies an SSH signature only
+    when the key is a signing key on the committer's account and the
+    email belongs to that account, so this is the account that owns
+    RELEASE_BOT_TOKEN.
+  - Without the key the release still runs and warns, so releases don't
+    stop before the setup is done. With the key but no name or email the
+    step fails, since the signature couldn't be verified.
+  - Setup steps are in docs/developer/release-management.md, "Release
+    Commit Signing".
+alternatives_considered:
+- name: Create the release commit through the GitHub API (createCommitOnBranch) so GitHub signs it
+  rejected_because: >-
+    It means turning off release-it's commit, tag, push and GitHub release
+    and redoing them in our own code. GitHub only promises to sign API
+    commits made by a bot or GitHub App, and RELEASE_BOT_TOKEN is a
+    personal token, so the commit might still be unverified, which nobody
+    can find out before a real release.
+- name: Add a ruleset bypass for PR branches
+  rejected_because: It hides the problem instead of fixing it, and lets any unsigned commit onto a PR branch.
+consequences:
+  positive:
+  - Release commits and tags are verified, so PR branches can update from main again.
+  - release-it keeps doing the commit, tag and push, so the release flow doesn't change.
+  negative:
+  - A long-lived private signing key lives in the prod environment and has to be rotated with the token.
+  - Release commits are authored as the token owner's account, not github-actions[bot].
+  - The three unsigned release commits already on main (1.15.1-rc.0, 1.15.1, 1.15.2-rc.0) stay unsigned; an admin has to add a bypass or re-sign them for branches that are already behind.

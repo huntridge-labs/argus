@@ -81,6 +81,25 @@ The release process automatically updates version references across documentatio
 - Automated releases work seamlessly
 - All version references stay synchronized
 
+### Release Commit Signing
+
+The "signed commits" ruleset requires verified signatures on every commit pushed to a branch. The release commit goes straight to `main`, but any PR branch that later updates from `main` pulls it in, and the ruleset rejects that push if the release commit is unsigned (#616). So the Release workflow signs its commit and tag with an SSH key.
+
+GitHub marks an SSH signature as verified only when the key is a **signing key** on the committer's account and the committer email belongs to that account. Use the account that owns `RELEASE_BOT_TOKEN`.
+
+1. **Make a key** (no passphrase, since CI can't type one):
+   ```bash
+   ssh-keygen -t ed25519 -N "" -C "argus release signing" -f release_signing_key
+   ```
+2. **Register the public key** on the token owner's account: Settings → SSH and GPG keys → New SSH key, **Key type: Signing Key**, paste `release_signing_key.pub`.
+3. **Add to the `prod` environment** (Settings → Environments → `prod`):
+   - Secret `RELEASE_SIGNING_KEY`: the contents of `release_signing_key` (the private key)
+   - Variable `RELEASE_BOT_NAME`: the account's display name
+   - Variable `RELEASE_BOT_EMAIL`: a verified email on that account (the `…@users.noreply.github.com` address works)
+4. Delete the local key files.
+
+Without `RELEASE_SIGNING_KEY` the release still runs, with a warning, and its commit is unsigned. With the key but no name or email, the Configure Git step fails, because the signature couldn't be verified anyway.
+
 ### Main Configuration
 The release configuration is stored in `.release-it.json`:
 - Conventional changelog generation
