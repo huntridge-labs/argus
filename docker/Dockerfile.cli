@@ -63,7 +63,7 @@ LABEL org.opencontainers.image.licenses="AGPL-3.0"
 # bumps it under the 7-day release-age policy (ADR-043).
 ARG PIP_VERSION=26.3
 ARG BANDIT_VERSION=1.9.4
-ARG PYYAML_VERSION=6.0.3
+ARG PYYAML_VERSION=6.0.4
 ARG ZIZMOR_VERSION=1.32.0
 
 # Install system packages and patch OS-level vulnerabilities
