@@ -431,7 +431,10 @@ jobs:
   # ── Step 4: Post PR comment using argus markdown + comment-pr action ─
   comment-pr:
     name: Container Scan Summary
-    if: (always() && github.event_name == 'pull_request') && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):'))
+    # !cancelled(), not always(): a run that concurrency cancelled has no
+    # summaries to combine, and failing here leaves red checks on the PR
+    # next to the newer run that passed (#610).
+    if: (!cancelled() && github.event_name == 'pull_request') && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release):'))
     needs: [scan, test-cli]
     runs-on: ubuntu-latest
 
@@ -460,6 +463,8 @@ jobs:
       # Build combined report with summary table + per-container sections
       - name: Combine scanner summaries
         run: |
+          # The download step makes no directory when no scan uploaded one.
+          mkdir -p scanner-summaries
           python3 << 'PYEOF'
           import sys, os, glob, json
           sys.path.insert(0, os.environ.get("PYTHONPATH", "."))
