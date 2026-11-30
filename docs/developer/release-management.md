@@ -20,7 +20,7 @@ The release system automatically:
 - Updates version references in documentation
 - Runs security checks
 
-All of the above happens inside a **single** `release` job. The job builds no images: it needs a successful merge build (see below) for its commit, so a missing or failed build stops the pipeline before anything is tagged or published.
+All of the above happens inside a **single** `release` job. The job builds no images: it needs a successful merge build (see below) for its commit, so a missing or failed build stops the pipeline before anything is tagged or published. A build that is still queued or running is waited for.
 
 ## Merge-time image build
 
@@ -34,7 +34,7 @@ Images are built when code merges, not when it releases (ADR-598). The **Build I
 
 Run it by hand (Actions, Build Images, Run workflow) to build every image for any branch.
 
-The release job promotes these images. It requires a successful Build Images run for the commit it checked out, reads each image's digest from its `sha-<12>` tag (`scripts/ci/resolve_images.py`), and hands those digests to the SBOM, attestation, release-it, promote and signing steps. If the build for that commit has not finished or failed, start the release again after it passes.
+The release job promotes these images. It requires a successful Build Images run for the commit it checked out, reads each image's digest from its `sha-<12>` tag (`scripts/ci/resolve_images.py`), and hands those digests to the SBOM, attestation, release-it, promote and signing steps. If that build is still queued or running, the release waits for it (up to 30 minutes, `--wait-minutes`). If it failed, or never started after about 3 minutes, the release stops: run Build Images for that commit, then start the release again.
 
 ## Configuration
 

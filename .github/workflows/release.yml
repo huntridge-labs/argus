@@ -10,7 +10,8 @@
 # Step order inside ``release``:
 #
 #   1. Tests
-#   2. Require a successful Build Images run for this commit and read each
+#   2. Require a successful Build Images run for this commit (waiting for
+#      one still queued or running) and read each
 #      image's ``sha-<12>`` digest into $GITHUB_ENV
 #      (scripts/ci/resolve_images.py)
 #   3. syft SBOM per image per platform + an index BOM, each signed as a
@@ -272,7 +273,8 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Resolve merge-built images (sha tag)
-        # Requires a successful Build Images run for this exact commit and a
+        # Requires a successful Build Images run for this exact commit (waits
+        # up to 30 minutes for one still queued or running) and a
         # sha-<12> tag on every image, checks each is a linux/amd64 +
         # linux/arm64 index, then writes ARGUS_DIGEST_<KEY> (release-it
         # after:bump hook), <KEY>_DIGEST (SBOM + cosign steps), BUILD_TAG

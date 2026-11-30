@@ -5,7 +5,8 @@ The Build Images workflow tags every image ``sha-<12>`` for each main
 commit. The release builds nothing: it calls this to
 
 1. check the checked-out commit is the one it was asked about,
-2. require a successful Build Images run for that commit,
+2. require a successful Build Images run for that commit, waiting for one
+   that is still queued or running (``--wait-minutes``),
 3. read each image's digest from its ``sha-<12>`` tag and check it is a
    multi-arch index holding exactly linux/amd64 and linux/arm64, and
 4. write ``BUILD_TAG``, ``IMAGE_NAMES``, ``ARGUS_DIGEST_<KEY>`` (release-it's
@@ -21,6 +22,8 @@ import argparse
 import json
 import os
 import sys
+import time
+from collections.abc import Callable
 
 from scripts.ci.release_images import (
     COMMIT_RE, IMAGE_NAMES, ReleaseImageError, check_digests, digest_of, fetch_raw,
@@ -34,30 +37,63 @@ def env_key(image: str) -> str:
     return image.upper().replace("-", "_")
 
 
-def has_successful_run(payload: object, commit: str) -> bool:
-    """True when ``payload`` (the workflow-runs API answer) holds a finished, successful run of ``commit``."""
+# A release started right after a merge finds that commit's build still
+# queued or running. Wait for it rather than fail. The merge build takes about
+# 10 minutes, and can queue behind the previous merge's run.
+DEFAULT_WAIT_MINUTES = 30
+# No run at all yet: GitHub may not have created it. Give it a moment, then
+# fail, because a commit can also be one Build Images skipped for good.
+NOT_STARTED_GRACE_SECONDS = 3 * 60
+POLL_SECONDS = 30
+
+
+def build_state(payload: object, commit: str) -> str:
+    """``success``, ``running``, ``failed`` or ``missing`` for ``commit``'s Build Images runs."""
     runs = payload.get("workflow_runs") if isinstance(payload, dict) else None
     if not isinstance(runs, list):
         raise ReleaseImageError("workflow runs answer has no workflow_runs list")
-    return any(
-        isinstance(item, dict)
-        and item.get("head_sha") == commit
-        and item.get("status") == "completed"
-        and item.get("conclusion") == "success"
-        for item in runs
-    )
+    mine = [item for item in runs if isinstance(item, dict) and item.get("head_sha") == commit]
+    if any(item.get("status") == "completed" and item.get("conclusion") == "success" for item in mine):
+        return "success"
+    if any(item.get("status") != "completed" for item in mine):
+        return "running"
+    return "failed" if mine else "missing"
 
 
-def require_build(repo: str, commit: str) -> None:
+def fetch_runs(repo: str, commit: str) -> object:
     endpoint = f"repos/{repo}/actions/workflows/{BUILD_WORKFLOW}/runs?head_sha={commit}&per_page=100"
     try:
-        payload = json.loads(run(["gh", "api", endpoint]))
+        return json.loads(run(["gh", "api", endpoint]))
     except json.JSONDecodeError as exc:
         raise ReleaseImageError(f"workflow runs answer is not JSON ({exc})") from exc
-    if not has_successful_run(payload, commit):
-        raise ReleaseImageError(
-            f"no successful {BUILD_WORKFLOW} run for {commit}. Wait for it, or run it "
-            f"(Actions > Build Images), then start the release again")
+
+
+def require_build(
+    repo: str,
+    commit: str,
+    wait_seconds: float = DEFAULT_WAIT_MINUTES * 60,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    """Return once ``commit`` has a successful Build Images run; wait while one is on its way."""
+    start = clock()
+    while True:
+        state = build_state(fetch_runs(repo, commit), commit)
+        if state == "success":
+            return
+        if state == "failed":
+            raise ReleaseImageError(
+                f"no successful {BUILD_WORKFLOW} run for {commit}: its run failed or was cancelled. "
+                f"Re-run it (Actions > Build Images), then start the release again")
+        waited = clock() - start
+        limit = NOT_STARTED_GRACE_SECONDS if state == "missing" else wait_seconds
+        if waited >= limit:
+            raise ReleaseImageError(
+                f"no successful {BUILD_WORKFLOW} run for {commit} after {int(waited)}s "
+                f"({'none started' if state == 'missing' else 'still running'}). Run it "
+                f"(Actions > Build Images) or wait for it, then start the release again")
+        print(f"Build Images for {commit[:12]} is {state}; checking again in {POLL_SECONDS}s", flush=True)
+        sleep(POLL_SECONDS)
 
 
 def resolve_digests(registry: str, commit: str) -> dict[str, str]:
@@ -89,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--registry", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--repo", required=True, help="owner/name of the repository")
+    parser.add_argument("--wait-minutes", type=float, default=DEFAULT_WAIT_MINUTES,
+                        help="how long to wait for a queued or running Build Images run")
     args = parser.parse_args(argv)
     try:
         if not COMMIT_RE.fullmatch(args.commit):
@@ -96,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         head = run(["git", "rev-parse", "HEAD"]).decode().strip()
         if head != args.commit:
             raise ReleaseImageError(f"this job has {head} checked out, not {args.commit}")
-        require_build(args.repo, args.commit)
+        require_build(args.repo, args.commit, args.wait_minutes * 60)
         digests = resolve_digests(args.registry, args.commit)
         pairs = export_pairs(digests, sha_tag(args.commit))
     except ReleaseImageError as exc:

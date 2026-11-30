@@ -432,7 +432,7 @@ workflows:
     - Clean working directory
     what_happens:
     - Tests run inside the single `release` job
-    - 'scripts/ci/resolve_images.py: requires a successful build-images.yml run for the commit, reads each
+    - 'scripts/ci/resolve_images.py: requires a successful build-images.yml run for the commit (waits up to 30 min for a queued or running one), reads each
       image''s sha-<12> index digest (checked: exactly linux/amd64 + linux/arm64) into ARGUS_DIGEST_* and
       <KEY>_DIGEST env vars. The release builds nothing (ADR-598)'
     - 'scripts/ci/image_sboms.py generate: pinned syft scans each pushed platform manifest by digest
