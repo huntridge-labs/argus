@@ -91,7 +91,7 @@ def load_release_it_rules(repo_root: Path) -> list:
                 for expanded in _expand_braces(glob_pat):
                     for matched in repo_root.glob(expanded):
                         if matched.is_file():
-                            covered.add(str(matched.relative_to(repo_root)))
+                            covered.add(matched.relative_to(repo_root).as_posix())
 
             search = entry.get('search', {})
             pattern = search.get('pattern')
@@ -185,7 +185,7 @@ def find_version_refs(repo_root: Path) -> list:
         }:
             continue
 
-        rel_path = str(path.relative_to(repo_root))
+        rel_path = path.relative_to(repo_root).as_posix()
 
         try:
             content = path.read_text(encoding='utf-8')
