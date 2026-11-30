@@ -206,8 +206,8 @@ Ports on the built-in watchlist are MEDIUM; the rest are INFO. Each entry's rati
 scanners:
   container:
     image_ref: "myapp:latest"
-    # Default sub-scanner set; remove "exposure" to opt out
-    scanners: "trivy,grype,syft,exposure,services"
+    # The default set; remove "exposure" to opt out
+    scanners: "trivy,grype,exposure,services"
     # Override the built-in WARN list (replaces the defaults).
     # Pass [] to demote every declared port to INFO.
     expose_warn_ports:
@@ -255,8 +255,8 @@ Services on the built-in watchlist are MEDIUM; the rest are INFO. Each entry's r
 scanners:
   container:
     image_ref: "myapp:latest"
-    # Default sub-scanner set; remove "services" to opt out
-    scanners: "trivy,grype,syft,exposure,services"
+    # The default set; remove "services" to opt out
+    scanners: "trivy,grype,exposure,services"
     # Override the built-in WARN list (replaces the defaults).
     # Pass [] to demote every declared service to INFO.
     services_warn:
