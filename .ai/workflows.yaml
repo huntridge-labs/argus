@@ -432,8 +432,9 @@ workflows:
     - Clean working directory
     what_happens:
     - Tests run inside the single `release` job
-    - 5 multi-arch containers built and pushed to GHCR under :build-<sha>-<run>
-    - 'sha256: index digests captured as ARGUS_DIGEST_* env vars'
+    - 'scripts/ci/resolve_images.py: requires a successful build-images.yml run for the commit (waits up to 30 min for a queued or running one), reads each
+      image''s sha-<12> index digest (checked: exactly linux/amd64 + linux/arm64) into ARGUS_DIGEST_* and
+      <KEY>_DIGEST env vars. The release builds nothing (ADR-598)'
     - 'scripts/ci/image_sboms.py generate: pinned syft scans each pushed platform manifest by digest
       (CycloneDX, linux/amd64 + linux/arm64) and writes an index BOM per image (ADR-489)'
     - actions/attest signs each SBOM (subject = its platform manifest or index digest); image_sboms.py
@@ -443,7 +444,7 @@ workflows:
     - after:bump hook (scripts/release_it/inject_image_digests.py) pins <version>@sha256:<digest>
     - 'release-it generates CHANGELOG, commits chore(release): X.Y.Z, tags, pushes, and creates the GitHub
       release as a draft'
-    - Container images re-tagged to :<VERSION> + :latest via docker buildx imagetools (no rebuild);
+    - Container images re-tagged by digest to :<VERSION> + :latest via docker buildx imagetools (no rebuild);
       a prerelease (X.Y.Z-rc.N) gets only :<VERSION>, never :latest (ADR-500)
     - Images cosign-signed by digest (Sigstore keyless, OIDC)
     - SBOMs + .sigstore.json bundles packed into argus-<version>-image-sboms.tar.gz (+ .sha256), the archive
@@ -455,7 +456,7 @@ workflows:
     - Wheel published to PyPI via OIDC trusted publishing
     - The draft is published last (gh release edit --draft=false). The repo has immutable releases on, so a
       published release refuses new assets; a failed run leaves a draft, never a locked half-finished release
-    - Build-id (:build-<sha>) tags age out nightly via .github/workflows/ghcr-prune.yml
+    - sha-<12> tags age out nightly via .github/workflows/ghcr-prune.yml
   build_images:
     description: Build the release images on every push to main; the release promotes them (ADR-598)
     ci_workflow: .github/workflows/build-images.yml

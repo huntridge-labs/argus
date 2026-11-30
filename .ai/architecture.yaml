@@ -1132,6 +1132,8 @@ directory_structure:
     checked multi-arch index, and the sha-<12> tag per commit, new or re-tagged (ADR-598)'
   scripts/ci/image_changes.py: 'Build Images workflow: which images a main commit rebuilds, from each Dockerfile''s
     COPY inputs and the previous commit''s sha- tags (ADR-598)'
+  scripts/ci/resolve_images.py: 'Release job: requires (waiting for a queued or running one) the Build Images run for the commit and reads each image''s
+    sha-<12> digest into the env vars the SBOM, release-it, promote and signing steps use (ADR-598)'
   scripts/ci/package_sbom.py: 'Release job: runtime-only CycloneDX SBOM for the PyPI wheel (uv export, no dev group,
     extras scoped optional) and the check of its actions/attest bundle (ADR-528)'
   .github/actions/*/schemas/: JSON schemas co-located with each action

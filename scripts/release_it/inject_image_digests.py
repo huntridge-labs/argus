@@ -2,7 +2,7 @@
 
 Called by release-it's ``after:bump`` hook with the new version as
 ``argv[1]``. Reads image digests from ``ARGUS_DIGEST_<IMAGE>`` env
-vars (set by the release workflow's ``build-containers`` job) and
+vars (set in the release job by ``scripts/ci/resolve_images.py``) and
 rewrites each Argus-owned image line in ``argus/containers.py`` to
 pin ``<version>@sha256:<digest>``.
 
@@ -13,9 +13,9 @@ Env var → image-name mapping (uppercase, ``_`` → ``-``):
     ARGUS_DIGEST_SCANNER_SUPPLY_CHAIN → scanner-supply-chain
     ARGUS_DIGEST_CLI                  → cli
 
-Adding a new Argus-owned image: build/push it in ``release.yml``, emit
-``ARGUS_DIGEST_<NAME>`` as a job output, expose it as an env var on the
-``release`` job. No change required here.
+Adding a new Argus-owned image: add it to ``IMAGES`` in
+``scripts/ci/release_images.py``; the merge build builds it and
+``resolve_images.py`` exports ``ARGUS_DIGEST_<NAME>``. No change required here.
 
 If an image line has no matching env var, the line is left as-is and a
 warning is printed — useful when running release-it locally to preview
