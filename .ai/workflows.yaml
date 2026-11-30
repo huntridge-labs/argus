@@ -435,6 +435,10 @@ workflows:
     - 'scripts/ci/resolve_images.py: requires a successful build-images.yml run for the commit (waits up to 30 min for a queued or running one), reads each
       image''s sha-<12> index digest (checked: exactly linux/amd64 + linux/arm64) into ARGUS_DIGEST_* and
       <KEY>_DIGEST env vars. The release builds nothing (ADR-598)'
+    - 'release-it --release-version (read-only) names the version about to be cut; scripts/ci/cli_version_layer.py
+      adds one layer to the CLI image (docker/Dockerfile.cli-version: FROM cli@digest + COPY of a stamped
+      argus/__init__.py, no RUN), checks it holds linux/amd64 + linux/arm64 as the base plus one layer and
+      reports `argus <version>`, then points CLI_DIGEST / ARGUS_DIGEST_CLI at it (#596, ADR-598)'
     - 'scripts/ci/image_sboms.py generate: pinned syft scans each pushed platform manifest by digest
       (CycloneDX, linux/amd64 + linux/arm64) and writes an index BOM per image (ADR-489)'
     - actions/attest signs each SBOM (subject = its platform manifest or index digest); image_sboms.py

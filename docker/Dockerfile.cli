@@ -98,17 +98,6 @@ COPY argus/ /opt/argus/argus/
 COPY argus.example.yml /opt/argus/
 ENV PYTHONPATH=/opt/argus
 
-# The release job builds this image before release-it bumps the version
-# (release-it writes this image's digest into argus/containers.py, so the
-# build can't wait for the bump). It passes the version it is about to cut,
-# and we stamp it here so `argus --version` matches the image tag (#596).
-ARG ARGUS_VERSION=""
-RUN if [ -n "${ARGUS_VERSION}" ]; then \
-      echo "${ARGUS_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' && \
-      sed -i -E "s/^__version__ = \".*\"$/__version__ = \"${ARGUS_VERSION}\"/" /opt/argus/argus/__init__.py && \
-      grep -qx "__version__ = \"${ARGUS_VERSION}\"" /opt/argus/argus/__init__.py; \
-    fi
-
 USER argus
 WORKDIR /workspace
 ENTRYPOINT ["python", "-m", "argus"]

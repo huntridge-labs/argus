@@ -14,6 +14,8 @@
 #      one still queued or running) and read each
 #      image's ``sha-<12>`` digest into $GITHUB_ENV
 #      (scripts/ci/resolve_images.py)
+#      then work out the version release-it will cut and add one layer to
+#      the CLI image with it (scripts/ci/cli_version_layer.py, ADR-598)
 #   3. syft SBOM per image per platform + an index BOM, each signed as a
 #      GitHub artifact attestation, uploaded as ``image-sboms-<sha12>``
 #      (ADR-489)
@@ -240,13 +242,15 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
-      # The images are built before release-it bumps the version, so ask
-      # release-it (same arguments as the real run below) which version it
-      # will cut, and stamp it into the CLI image (#596). Read-only: the
-      # test hook already ran above, and no GitHub release is touched.
-      # Empty means release-it sees nothing to release.
+      # The images main built still carry the previous version, and
+      # release-it only bumps it later, so ask release-it (same arguments as
+      # the real run below) which version it will cut (#596). Read-only: the
+      # test hook already ran above and no GitHub release is touched. Empty
+      # means release-it sees nothing to release.
       - name: Work out the release version
         env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+          HUSKY: 0
           RELEASE_TYPE: ${{ github.event.inputs.releaseType }}
           PRE_RELEASE_ID: ${{ github.event.inputs.preReleaseId || '' }}
         run: |
@@ -289,6 +293,18 @@ jobs:
           --commit "${COMMIT_SHA}"
           --repo "${REPO}"
 
+      # One layer on top of the CLI image main ran: only the stamped
+      # argus/__init__.py (docker/Dockerfile.cli-version, no RUN, so no
+      # emulation). Checked to report the version, then CLI_DIGEST and
+      # ARGUS_DIGEST_CLI point at it, so the SBOM, attestation, release-it
+      # hook, promote and signing steps all use the stamped image (ADR-598).
+      - name: Stamp the CLI image with the release version
+        if: env.NEXT_VERSION != ''
+        run: >-
+          python -m scripts.ci.cli_version_layer
+          --registry "${IMAGE_REGISTRY}"
+          --base-digest "${CLI_DIGEST}"
+          --version "${NEXT_VERSION}"
 
       # ── Image SBOMs (ADR-489) ────────────────────────────────────────
       # Every image gets three signed CycloneDX documents: one syft SBOM
