@@ -24,9 +24,8 @@ execution:             # containers or local tools, registry mirrors, pulls
 containers:            # images for `argus scan container`
   images:
     - image: nginx:1.25
-dast:                  # targets for `argus scan zap`
-  targets:
-    - url: https://staging.example.com
+view:                  # how `argus view` links CVEs and opens files
+  cve_source: github
 ```
 
 | Block | What it controls | Most-used keys |
@@ -35,14 +34,15 @@ dast:                  # targets for `argus scan zap`
 | [`reporting`](#reporting) | Report formats, the failure threshold, where results go | `formats`, `severity_threshold`, `output_dir` |
 | [`execution`](#execution) | Containers vs local tools, image registry and pulls | `backend`, `pull_policy`, `registry`, `registry_map` |
 | [`containers`](#containers) | Images for `argus scan container` and their credentials | `images`, `discover`, `scanners`, `registry_auth` |
-| [`dast`](#dast) | Targets for `argus scan zap` | `targets`, `scan_type` |
+| [`view`](#view) | How `argus view` links CVEs and opens files | `cve_source`, `open_location`, `editor` |
+| [`dast`](#dast) | Nothing; accepted for older configs | |
 | [`version`](#version) | Config schema version | `"1.0"` |
 
 **Finding the file.** Argus looks in the current directory for `argus.yml`, `argus.yaml`, `.argus.yml`, then `.argus.yaml`, or takes `--config path/to/argus.yml`. With no file, it uses the defaults.
 
 **Editor support.** The `yaml-language-server` line at the top gives autocompletion and inline validation from the [JSON Schema](../argus-config.schema.json).
 
-**Validation.** `argus validate` checks the file, and every scan checks it before starting. Errors (wrong types, invalid values) stop the run; unknown keys are warnings. See [Validation](#validation).
+**Validation.** `argus validate` checks the file, and every scan checks it before starting. Errors (wrong types, invalid values) stop the run; unknown keys are warnings. See [Validation](#validation). The key tables on this page are generated from the same declarations, so they list exactly the keys `argus validate` accepts.
 
 ---
 
@@ -54,14 +54,16 @@ A mapping of scanner names to settings. The scanner names and what each does are
 
 Every scanner accepts these:
 
+<!-- BEGIN GENERATED: config table scanners-common (python -m scripts.ci.check_config_docs --fix) -->
 | Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `enabled` | boolean | `true` | Set `false` to skip the scanner. |
-| `path` | string | `"."` | Path to scan, relative to the repository root. `argus scan --path` overrides it for every scanner. Finding locations are always relative to the repository root (e.g. `infra/main.tf:4`). |
-| `severity_threshold` | [severity](#severity-levels) | *(inherit)* | Overrides `reporting.severity_threshold` for this scanner. |
-| `config_file` | string | | The tool's own config file, relative to the repo root. Passed with the tool's config flag, so it works in Docker too. When unset, Argus looks for the tool's usual file at the scan root (see below). |
-| `exclude` | string | | Comma-separated paths or patterns to exclude. |
-| `skip_check` | string \| list[string] | | Rule IDs to drop. Passed to the tool when it has a skip flag (`checkov --skip-check`, `bandit --skip`); filtered after the scan otherwise. `trivy-iac` accepts both `AWS-0017` and `AVD-AWS-0017`. |
+|---|---|---|---|
+| `enabled` | boolean |  | Set `false` to skip the scanner. |
+| `path` | string |  | Path to scan, relative to the repository root. `argus scan --path` overrides it for every scanner. Finding locations are always relative to the repository root (e.g. `infra/main.tf:4`). |
+| `severity_threshold` | [severity](#severity-levels) |  | Replaces `reporting.severity_threshold` for this scanner's findings; `none` means this scanner never fails the run. Unset uses the global threshold. See [Failure Control](failure-control.md). |
+| `config_file` | string |  | The tool's own config file, relative to the repo root. Passed with the tool's config flag, so it works in Docker too. When unset, Argus looks for the tool's usual file at the scan root (see below). |
+| `exclude` | string |  | Comma-separated paths or patterns to exclude. |
+| `skip_check` | string \| list[string] |  | Rule IDs to drop. Passed to the tool when it has a skip flag (`checkov --skip-check`, `bandit --skip`); filtered after the scan otherwise. `trivy-iac` accepts both `AWS-0017` and `AVD-AWS-0017`. |
+<!-- END GENERATED: config table scanners-common -->
 
 <details>
 <summary><strong>Config files found automatically when <code>config_file</code> is unset</strong></summary>
@@ -90,69 +92,199 @@ scanners:
 
 ### Scanner-specific properties
 
-Unknown scanner keys are passed through to the scanner as extra config, with a validation warning. These are the ones Argus reads:
+Keys a scanner doesn't read get a validation warning and are passed through as extra config. Each scanner's own keys:
 
+<!-- BEGIN GENERATED: config table scanners-specific (python -m scripts.ci.check_config_docs --fix) -->
 <details>
-<summary><strong><code>container</code></strong>: image, sub-scanners, port and service watchlists</summary>
+<summary><strong><code>bandit</code></strong></summary>
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `image_ref` | string | Image to scan (e.g. `myapp:latest`). For several images, use the [`containers`](#containers) block. |
-| `scanners` | string | Comma-separated sub-scanners: `trivy`, `grype`, `syft`, `exposure`, `services`. See [Sub-scanner selection](#sub-scanner-selection). |
-| `vex` | string \| list[string] | OpenVEX document(s); `not_affected` / `fixed` findings are filtered at the source (`--vex`). Missing files are logged and skipped. |
-| `expose_warn_ports` | list[string] | Replaces the built-in port watchlist for the `exposure` sub-scanner. `[]` demotes every declared port to INFO. Entries are `"PORT/PROTO"`; a bare `"PORT"` means tcp. |
-| `expose_ignore_ports` | list[string] | Ports to suppress entirely (ports the team has accepted). |
-| `services_warn` | list[string] | Replaces the built-in service watchlist for the `services` sub-scanner. `[]` demotes every service to INFO. Case-insensitive. |
-| `services_ignore` | list[string] | Services to suppress entirely (e.g. `cron`, `rsyslog`). Case-insensitive. |
-| `registry_username_env`, `registry_password_env` | string | **Names** of env vars holding registry credentials. The literal `registry_username` / `registry_password` also work but are discouraged; see [Credential fields](#credential-fields). `containers.*` wins when both are set. |
-
-What the watchlists contain and example output: [Scanner Reference → Exposed ports](scanners.md#exposed-ports) and [Services](scanners.md#services).
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `check` | string \| list[string] |  | Run only these bandit test IDs. |
 
 </details>
 
 <details>
-<summary><strong><code>zap</code></strong>: target, scan type, rules, authentication</summary>
+<summary><strong><code>checkov</code></strong></summary>
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `target_url` | string | URL of the running app to scan. |
-| `app_image_ref` | string | Image to start as the app under test, instead of `target_url`. |
-| `app_ports` | string | Port mapping for `app_image_ref` (e.g. `8080:8080`). |
-| `scan_type` | string | `baseline`, `full` or `api`. Set to `api` automatically when `api_spec` is given. |
-| `api_spec` | string | OpenAPI / Swagger spec URL or path; switches to `zap-api-scan.py`. |
-| `rules_file` | string | ZAP `.tsv` ignore-rules file, mounted at `/zap/wrk/rules.tsv`. |
-| `cmd_options` | list[string] | Extra ZAP CLI flags, appended after the built-in ones. |
-| `max_duration_minutes` | integer | Hard cap on scan time (`-T <minutes>`). |
-| `auth` | mapping | Web-app login. See [Web-app authentication](#web-app-authentication-zap). |
-| `registry_username_env`, `registry_password_env` | string | Credentials for pulling `app_image_ref` from a private registry. |
-
-```yaml
-scanners:
-  zap:
-    target_url: "https://api.example.com"
-    api_spec: "https://api.example.com/openapi.json"
-    rules_file: ".zap/api-rules.tsv"
-    max_duration_minutes: 30
-```
-
-More in the [ZAP scanner](scanners/zap.md) page.
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `framework` | string |  | Framework filter (e.g. `terraform`, `kubernetes`). |
+| `check` | string \| list[string] |  | Run only these check IDs. |
 
 </details>
 
 <details>
-<summary><strong>Other scanners</strong>: <code>checkov</code>, <code>bandit</code>, <code>trivy</code>, <code>grype</code></summary>
+<summary><strong><code>container</code></strong></summary>
 
-| Property | Type | Scanners | Description |
-|----------|------|----------|-------------|
-| `framework` | string | `checkov` | Framework filter (e.g. `terraform`, `kubernetes`). |
-| `check` | string | `checkov`, `bandit` | Run only these check IDs. |
-| `ignore_file` | string | `trivy`, `trivy-iac` | Trivy ignore file (`--ignorefile`). Defaults to `.trivyignore`, `.trivyignore.yaml` or `.trivyignore.yml` at the scan root. |
-| `vex` | string \| list[string] | `grype`, `trivy` | OpenVEX document(s) for source and SBOM scans. |
-| `config` | string | any | Inline scanner configuration string. |
-
-Scanners with their own key sets, such as `mumps`, `promptfoo`, `gosec`, `kics` and `supply-chain`, document them in the [Scanner Reference](scanners.md).
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `image_ref` | string |  | Image to scan (e.g. `myapp:latest`). For several images, use the [`containers`](#containers) block. |
+| `scanners` | string \| list[string] |  | Comma-separated sub-scanners: `trivy`, `grype`, `syft`, `exposure`, `services`. See [Sub-scanner selection](#sub-scanner-selection). |
+| `expose_ignore_ports` | list[string] |  | Ports to suppress entirely (ports the team has accepted). |
+| `services_ignore` | list[string] |  | Services to suppress entirely (e.g. `cron`, `rsyslog`). Case-insensitive. |
+| `expose_warn_ports` | list[string] |  | Replaces the built-in port watchlist for the `exposure` sub-scanner. `[]` demotes every declared port to INFO. Entries are `"PORT/PROTO"`; a bare `"PORT"` means tcp. |
+| `services_warn` | list[string] |  | Replaces the built-in service watchlist for the `services` sub-scanner. `[]` demotes every service to INFO. Case-insensitive. |
+| `vex` | string \| list[string] |  | OpenVEX document(s); `not_affected` / `fixed` findings are filtered at the source (`--vex`). Missing files are logged and skipped. |
+| `platform` | string |  | Image platform to scan, as os/arch[/variant]. |
+| `registry_username`, `registry_username_env` | string |  | Registry login for the image. Prefer `registry_username_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
+| `registry_password`, `registry_password_env` | string |  | Registry password or token. Prefer `registry_password_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
 
 </details>
+
+<details>
+<summary><strong><code>grype</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `vex` | string \| list[string] |  | OpenVEX document(s) — path or list — to drop not_affected / fixed findings via grype --vex. |
+
+</details>
+
+<details>
+<summary><strong><code>lint-dockerfile</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `ignore_rules` | list[string] |  | hadolint rule IDs to ignore. |
+
+</details>
+
+<details>
+<summary><strong><code>lint-python</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `max_line_length` | integer |  | Max line length. |
+| `ignore` | string \| list[string] |  | flake8 codes to ignore. |
+
+</details>
+
+<details>
+<summary><strong><code>lint-shell</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `shell` | string |  | Shell dialect. |
+| `severity` | string |  | One of `error`, `warning`, `info`, `style`. Minimum severity. |
+| `exclude_codes` | list[string] |  | ShellCheck codes to ignore. |
+
+</details>
+
+<details>
+<summary><strong><code>lint-terraform</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `run_tflint` | boolean | `true` | Run tflint. |
+| `tflint_config` | string |  | tflint config. |
+
+</details>
+
+<details>
+<summary><strong><code>mumps</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `extensions` | list[string] | `[".m"]` | Extensions treated as MUMPS source. |
+| `profile` | string |  | One of the built-in rule profiles. |
+| `rules` | mapping |  | Keyed by rule ID (for example M202): enabled, severity and rule-specific keys. |
+| `interprocedural` | mapping |  | Interprocedural analysis. |
+| `taint_sources` | mapping |  | Taint sources. |
+| `sanitizers` | list[string] |  | Sanitizers. |
+| `known_external_vars` | list[string] |  | Known external variables. |
+| `flag_generic_indirection` | boolean | `false` | Flag generic indirection. |
+| `scratch_globals` | list[string] | `["^TMP", "^UTILITY"]` | Scratch globals. |
+| `max_line_length` | integer | `245` | Max line length. |
+| `extra_args` | list[string] |  | Passed to the nested scan on the container backend. |
+
+</details>
+
+<details>
+<summary><strong><code>opengrep</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `config` | string |  | Semgrep-compatible rules (path or registry). |
+
+</details>
+
+<details>
+<summary><strong><code>osv</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `lockfile` | string |  | Scan a specific lockfile. |
+| `recursive` | boolean |  | Recurse into subdirectories for lockfiles. |
+
+</details>
+
+<details>
+<summary><strong><code>promptfoo</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `openai_api_key`, `openai_api_key_env` | string |  | OpenAI API key. Prefer `openai_api_key_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
+| `anthropic_api_key`, `anthropic_api_key_env` | string |  | Anthropic API key. Prefer `anthropic_api_key_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
+| `api_keys` | mapping |  | Map of provider environment variable to the host variable that holds it. |
+| `cmd_options` | list[string] |  | Passed verbatim to promptfoo. |
+
+</details>
+
+<details>
+<summary><strong><code>supply-chain</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `zizmor_config` | string |  | zizmor config file with rule suppressions. |
+| `run_actionlint` | boolean | `true` | Also run actionlint. Local backend only. |
+| `persona` | string |  | zizmor audit persona. |
+| `github_token`, `github_token_env` | string |  | Token for zizmor's online audits. Local backend only; defaults to `$GITHUB_TOKEN`. Prefer `github_token_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
+
+</details>
+
+<details>
+<summary><strong><code>trivy</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `vex` | string \| list[string] |  | OpenVEX document(s) — path or list — to drop not_affected / fixed findings via trivy --vex. |
+| `ignore_file` | string |  | Trivy ignore file (`--ignorefile`). Defaults to `.trivyignore`, `.trivyignore.yaml` or `.trivyignore.yml` at the scan root. |
+
+</details>
+
+<details>
+<summary><strong><code>trivy-iac</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `ignore_file` | string |  | Trivy ignore file (`--ignorefile`). Defaults to `.trivyignore`, `.trivyignore.yaml` or `.trivyignore.yml` at the scan root. |
+
+</details>
+
+<details>
+<summary><strong><code>zap</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `target_url` | string |  | URL of the running app to scan. |
+| `scan_type` | string | `"baseline"` | One of `baseline`, `full`, `api`. Set to `api` automatically when `api_spec` is given. |
+| `api_spec` | string |  | OpenAPI / Swagger spec URL or path; switches to `zap-api-scan.py`. |
+| `rules_file` | string |  | ZAP `.tsv` ignore-rules file, mounted at `/zap/wrk/rules.tsv`. |
+| `max_duration_minutes` | integer |  | Hard cap on scan time (`-T <minutes>`). |
+| `cmd_options` | list[string] |  | Extra ZAP CLI flags, appended after the built-in ones. |
+| `spider` | boolean | `false` | Crawl the target first. Local backend only. |
+| `auth` | mapping |  | Web-app login. See [Web-app authentication](#web-app-authentication-zap). |
+| `registry_username`, `registry_username_env` | string |  | Credentials for pulling a private app image. Prefer `registry_username_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
+| `registry_password`, `registry_password_env` | string |  | Credentials for pulling a private app image. Prefer `registry_password_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
+| `healthcheck_url` | string |  | Accepted but has no effect. |
+| `app_image_ref` | string |  | Accepted but has no effect. |
+| `app_ports` | string |  | Accepted but has no effect. |
+
+</details>
+<!-- END GENERATED: config table scanners-specific -->
+
+What the `container` watchlists contain, with example output: [Scanner Reference → Exposed ports](scanners.md#exposed-ports) and [Services](scanners.md#services). ZAP usage, including the GitHub Action: [ZAP scanner](scanners/zap.md).
 
 ### Credential fields
 
@@ -204,13 +336,15 @@ scanners:
 
 ## `reporting`
 
+<!-- BEGIN GENERATED: config table reporting (python -m scripts.ci.check_config_docs --fix) -->
 | Property | Type | Default | Description |
-|----------|------|---------|-------------|
+|---|---|---|---|
 | `formats` | list[string] | `["terminal"]` | Reports to write: any registered reporter, the same choices as `argus scan --format` in the [CLI Reference](cli-reference.md). |
-| `severity_threshold` | [severity](#severity-levels) | `none` | Findings at or above this level make the exit code non-zero. |
+| `severity_threshold` | [severity](#severity-levels) |  | Findings at or above this level make the exit code non-zero. Unset means never. A scanner's own `severity_threshold` replaces it for that scanner. |
 | `output_dir` | string | `"./argus-results"` | Where report files go. |
 | `keep_raw` | boolean | `false` | Keep each scanner's raw output under `<output_dir>/raw/<scanner>/`. Off by default because raw output from tools like `gitleaks` contains the matched secrets; `argus-results.json` is always written and redacted. `--keep-raw` / `--no-keep-raw` override it. |
 | `attest` | boolean | `false` | Sign a scan attestation with cosign (keyless; needs cosign on PATH and ambient OIDC). See [Security → Signing the attestation](security.md#signing-the-attestation-cosign-opt-in). |
+<!-- END GENERATED: config table reporting -->
 
 ```yaml
 reporting:
@@ -251,15 +385,17 @@ A finding's scope follows its scanner: linters go to `lint`; SCA, container and 
 
 ## `execution`
 
+<!-- BEGIN GENERATED: config table execution (python -m scripts.ci.check_config_docs --fix) -->
 | Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `backend` | string | `"auto"` | `auto`, `local` or `docker`. See [Execution backend](#execution-backend). |
-| `pull_policy` | string | `"if-not-present"` | `always`, `if-not-present` or `never`. See [Pull policy](troubleshooting/docker.md#pull-policy). |
-| `registry` | string | | Pull every scanner image from this registry instead (e.g. `registry.internal.corp/argus`); the rest of the image path is kept. |
-| `registry_map` | map[string→string] | `{}` | One mirror per upstream host (`docker.io`, `ghcr.io`, ...), for Harbor / Artifactory / ECR proxy caches. Wins over `registry`; unmapped hosts fall through to `registry`, then the original. See [Registry mirrors](troubleshooting/docker.md#air-gapped-runners-and-registry-mirrors). |
+|---|---|---|---|
+| `backend` | string | `"auto"` | One of `auto`, `local`, `docker`. See [Execution backend](#execution-backend). |
+| `registry` | string |  | Pull every scanner image from this registry instead (e.g. `registry.internal.corp/argus`); the rest of the image path is kept. |
+| `registry_map` | mapping |  | One mirror per upstream host (`docker.io`, `ghcr.io`, ...), for Harbor / Artifactory / ECR proxy caches. Wins over `registry`; unmapped hosts fall through to `registry`, then the original. See [Registry mirrors](troubleshooting/docker.md#air-gapped-runners-and-registry-mirrors). |
+| `pull_policy` | string | `"if-not-present"` | One of `always`, `if-not-present`, `never`. See [Pull policy](troubleshooting/docker.md#pull-policy). |
 | `prewarm_images` | boolean | `true` | Pull images in the background at startup so scanners don't wait on the registry. Turn off on metered connections. |
 | `prewarm_workers` | integer | `4` | Parallel pulls for pre-warming. Lower it for strict registry rate limits. |
 | `verify_image_signatures` | boolean | `true` | Verify the cosign signatures of the images Argus publishes when they're pulled. Set `false` only where Sigstore is unreachable; see [Security → Opting out](security.md#opting-out-air-gapped-environments). |
+<!-- END GENERATED: config table execution -->
 
 ### Execution backend
 
@@ -273,23 +409,48 @@ Container problems: [Docker troubleshooting](troubleshooting/docker.md).
 
 ---
 
+## `view`
+
+How `argus view` links CVEs and opens files.
+
+<!-- BEGIN GENERATED: config table view (python -m scripts.ci.check_config_docs --fix) -->
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `cve_source` | string | `"nvd"` | One of `nvd`, `cve_org`, `github`, `mitre`. Where `argus view` links a CVE ID. |
+| `open_location` | string | `"ask"` | One of `ask`, `local`, `remote`. Whether `argus view` opens a finding's file locally, on the remote, or asks. |
+| `editor` | string |  | Command `argus view` uses to open a finding's file. Unset tries `$VISUAL`, `$EDITOR`, then VS Code. |
+<!-- END GENERATED: config table view -->
+
+---
+
 ## `containers`
 
 The images `argus scan container` scans, and how it reaches them. More worked examples are in [Container Scanning](container-scanning.md).
 
+<!-- BEGIN GENERATED: config table containers (python -m scripts.ci.check_config_docs --fix) -->
 | Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `images` | list of [image objects](#image-object) | | Images to scan. |
+|---|---|---|---|
+| `images` | list of mappings |  | Images to scan. See [Image object](#image-object). |
 | `discover` | boolean | `false` | Find Dockerfiles, build them and scan the results. |
-| `search_paths` | list[string] | | Where `discover` looks for Dockerfiles. |
-| `scanners` | list[string] | `["trivy", "grype", "exposure", "services"]` | Sub-scanners: `trivy`, `grype`, `syft`, `exposure`, `services`. Unknown or empty is an error; see [Sub-scanner selection](#sub-scanner-selection). |
-| `platform` | string | | Platform to scan, e.g. `linux/arm64`. Unset means resolve it from the registry. See [Scanning a foreign architecture](#scanning-a-foreign-architecture). |
-| `vex` | string \| list[string] | | OpenVEX document(s) passed to Trivy and Grype. Same as `--vex`. |
-| `trivy_ignore_file` | string | | Trivy ignore file (`--ignorefile`), with rules scopable to one file. See [Ignoring findings](#ignoring-findings-in-image-scans). |
-| `grype_config_file` | string | | Grype config (`-c`), with ignore rules scopable to one file. See [Ignoring findings](#ignoring-findings-in-image-scans). |
-| `registry_username_env`, `registry_password_env` | string | | **Names** of env vars with the default registry credentials, used for any image no `registry_auth` entry matches. The literal `registry_username` / `registry_password` also work but are discouraged. |
-| `registry_auth` | mapping | | Credentials per registry or path prefix. See [Per-registry credentials](#per-registry-credentials). |
+| `search_paths` | list[string] | `["."]` | Where `discover` looks for Dockerfiles. |
+| `scanners` | string \| list[string] | `"trivy,grype,exposure,services"` | Sub-scanners, as a list or a comma-separated string: `trivy`, `grype`, `syft`, `exposure`, `services`. Unknown or empty is an error; see [Sub-scanner selection](#sub-scanner-selection). |
+| `sbom` | boolean | `true` | Generate an SBOM for each image. |
+| `cleanup` | boolean | `true` | Remove built images after the scan. |
+| `platform` | string |  | Platform to scan, e.g. `linux/arm64`. Unset means resolve it from the registry. See [Scanning a foreign architecture](#scanning-a-foreign-architecture). |
+| `vex` | string \| list[string] |  | OpenVEX document(s) passed to Trivy and Grype. Same as `--vex`. |
+| `trivy_ignore_file` | string |  | Trivy ignore file (`--ignorefile`), with rules scopable to one file. See [Ignoring findings](#ignoring-findings-in-image-scans). |
+| `grype_config_file` | string |  | Grype config (`-c`), with ignore rules scopable to one file. See [Ignoring findings](#ignoring-findings-in-image-scans). |
+| `registry_auth` | mapping |  | Credentials per registry or path prefix. See [Per-registry credentials](#per-registry-credentials). |
+| `registry_username`, `registry_username_env` | string |  | Default registry credentials, used for any image no `registry_auth` entry matches. Prefer `registry_username_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
+| `registry_password`, `registry_password_env` | string |  | Default registry credentials, used for any image no `registry_auth` entry matches. Prefer `registry_password_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
+| `expose_warn_ports` | list[string] |  | Warn ports. |
+| `expose_ignore_ports` | list[string] |  | Ignore ports. |
+| `services_warn` | list[string] |  | Warn services. |
+| `services_ignore` | list[string] |  | Ignore services. |
 | `output_dir` | string | `"./argus-results"` | Where container scan results go. |
+| `keep_raw` | boolean |  | Older spelling of reporting.keep_raw. |
+| `backend` | string |  | Recorded in the scan manifest only. |
+<!-- END GENERATED: config table containers -->
 
 Argus passes registry credentials to Trivy, Grype and Syft as their own env vars (`TRIVY_USERNAME`, `GRYPE_REGISTRY_AUTH_USERNAME`, `SYFT_REGISTRY_AUTH_USERNAME` and the matching passwords), on both the local-binary and container paths. It also reads the credential fields from `scanners.container.*`; `containers.*` wins when both are set.
 
@@ -307,13 +468,15 @@ containers:
 
 Each entry either pulls an image or builds one, never both:
 
+<!-- BEGIN GENERATED: config table image-object (python -m scripts.ci.check_config_docs --fix) -->
 | Property | Type | Description |
-|----------|------|-------------|
+|---|---|---|
 | `image` | string | Image reference to pull and scan (e.g. `nginx:1.25`, `ghcr.io/org/app@sha256:...`). |
 | `dockerfile` | string | Dockerfile to build locally, then scan. Mutually exclusive with `image`. The build isn't pushed anywhere. |
-| `context` | string | Build context for `dockerfile`. |
+| `context` | string | Build context for dockerfile. |
 | `name` | string | Name for the built image in reports. Build entries only. |
 | `cleanup` | boolean | Remove this image after the scan. Unset uses the engine default; `false` keeps, for example, a large base image cached between runs. |
+<!-- END GENERATED: config table image-object -->
 
 ### Sub-scanner selection
 
@@ -452,37 +615,7 @@ containers:
 
 ## `dast`
 
-Targets for `argus scan zap`.
-
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `targets` | list of [target objects](#target-object) | | Apps to scan. |
-| `scan_type` | string | `"baseline"` | `baseline` (faster, CI-friendly) or `full` (deeper). |
-| `startup_timeout` | integer | `60` | Seconds to wait for a target container to become healthy. |
-
-### Target object
-
-Give either `url` (an app that's already running) or `image` (Argus starts and stops it).
-
-| Property | Type | Description |
-|----------|------|-------------|
-| `url` | string | URL of a running app. |
-| `image` | string | Image to start and scan. |
-| `name` | string | Name for reports. |
-| `port` | integer | Port to scan on an `image` target, if not the exposed one. |
-| `env` | mapping | Environment variables for the `image` target. |
-
-```yaml
-dast:
-  startup_timeout: 90
-  targets:
-    - url: "https://staging.example.com"
-      name: "Staging"
-    - image: "myapp:latest"
-      port: 8080
-      env:
-        NODE_ENV: "test"
-```
+Accepted for older configs but has no effect: nothing reads it, and `argus validate` warns. To scan a web app, use `argus scan zap --target <url>` or `--image <ref>`, or the [`scanners.zap`](#scanner-specific-properties) keys. See the [ZAP scanner](scanners/zap.md) page.
 
 ---
 

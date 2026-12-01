@@ -1921,7 +1921,8 @@
                 "full",
                 "api"
               ],
-              "description": "Scan type"
+              "description": "Scan type",
+              "default": "baseline"
             },
             "api_spec": {
               "type": "string",
@@ -2290,6 +2291,7 @@
             }
           ],
           "description": "Comma-separated sub-scanners.",
+          "default": "trivy,grype,exposure,services",
           "examples": [
             "trivy,grype,exposure,services"
           ]
