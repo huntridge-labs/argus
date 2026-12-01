@@ -15,6 +15,7 @@ from argus.core.config_options import (
     BASE_OPTIONS,
     BLOCK_OPTIONS,
     NO_EFFECT_BLOCKS,
+    SEVERITY_LEVELS,
     ConfigOption,
     _SCANNER_EXTRAS,
     child_options,
@@ -32,9 +33,17 @@ logger = logging.getLogger("argus")
 # ── Schema definition ────────────────────────────────────────────────
 # Each key maps to: type, required, allowed_values, default, description
 
-_SEVERITY_VALUES = {"critical", "high", "medium", "low", "none"}
-_BACKEND_VALUES = {"auto", "local", "docker"}
-_PULL_POLICY_VALUES = {"always", "if-not-present", "never"}
+def _choices(block: str, key: str) -> set[str]:
+    """Allowed values of an enum key, from its declaration."""
+    for opt in BLOCK_OPTIONS[block]:
+        if opt.key == key:
+            return set(opt.choices or ())
+    raise KeyError(f"{block}.{key}")
+
+
+_SEVERITY_VALUES = set(SEVERITY_LEVELS)
+_BACKEND_VALUES = _choices("execution", "backend")
+_PULL_POLICY_VALUES = _choices("execution", "pull_policy")
 
 
 def _get_format_values() -> set[str]:
@@ -74,8 +83,8 @@ _TOP_LEVEL_KEYS = top_level_keys()
 
 # argus view (terminal / browser) UX knobs
 _VIEW_KEYS = option_keys(BLOCK_OPTIONS["view"])
-_CVE_SOURCE_VALUES = {"nvd", "cve_org", "github", "mitre"}
-_OPEN_LOCATION_VALUES = {"ask", "local", "remote"}
+_CVE_SOURCE_VALUES = _choices("view", "cve_source")
+_OPEN_LOCATION_VALUES = _choices("view", "open_location")
 
 _REPORTING_KEYS = option_keys(BLOCK_OPTIONS["reporting"])
 _EXECUTION_KEYS = option_keys(BLOCK_OPTIONS["execution"])
@@ -332,8 +341,67 @@ def _validate_scanner(path: str, data: Any) -> list[ConfigError]:
 
     # Warn on unknown keys (after credential / nested-block handling so
     # we don't double-warn on the keys we already validated).
+    errors.extend(_check_kinds(path, data, options))
     errors.extend(_unknown_or_no_effect(path, data, options, f"{scanner_name} key"))
 
+    return errors
+
+
+# Keys whose shape is checked by hand above, with more specific messages.
+_HAND_CHECKED_SCANNER_KEYS = frozenset({
+    "enabled", "path", "config_file", "exclude", "severity_threshold",
+    "cmd_options", "max_duration_minutes",
+    "expose_warn_ports", "expose_ignore_ports", "services_warn", "services_ignore",
+})
+
+
+def _check_kinds(path: str, data: dict, options: list[ConfigOption]) -> list[ConfigError]:
+    """Type-check list, integer and nested keys from their declared kind.
+
+    A string where a list belongs is read one character at a time by the
+    scanner (``extensions: ".m"`` becomes ``(".", "m")``), so it's an error.
+    """
+    errors: list[ConfigError] = []
+    for opt in options:
+        if opt.key not in data or opt.key in _HAND_CHECKED_SCANNER_KEYS or opt.schema is not None:
+            continue
+        value = data[opt.key]
+        if value is None:
+            continue
+        if opt.kind == "string_list" and not (
+            isinstance(value, list) and all(isinstance(v, str) for v in value)
+        ):
+            errors.append(ConfigError(f"{path}.{opt.key}", "Must be a list of strings"))
+        elif opt.kind == "int" and (not isinstance(value, int) or isinstance(value, bool)):
+            errors.append(ConfigError(f"{path}.{opt.key}", f"Must be an integer, got {value!r}"))
+        elif opt.kind in ("object", "mapping") and not isinstance(value, dict):
+            errors.append(ConfigError(f"{path}.{opt.key}", f"Must be a mapping, got {type(value).__name__}"))
+    return errors
+
+
+_REGISTRY_AUTH_ENTRY_KEYS = frozenset({"username", "username_env", "password", "password_env"})
+
+
+def _validate_registry_auth(path: str, data: Any) -> list[ConfigError]:
+    """``containers.registry_auth``: registry or path prefix -> credentials."""
+    if not isinstance(data, dict):
+        return [ConfigError(path, f"Must be a mapping of registry to credentials, got {type(data).__name__}")]
+    errors: list[ConfigError] = []
+    for prefix, entry in data.items():
+        entry_path = f"{path}.{prefix}"
+        if not isinstance(entry, dict):
+            errors.append(ConfigError(entry_path, f"Must be a mapping, got {type(entry).__name__}"))
+            continue
+        for key in entry:
+            if key not in _REGISTRY_AUTH_ENTRY_KEYS:
+                errors.append(ConfigError(
+                    f"{entry_path}.{key}",
+                    f"Unknown registry_auth key '{key}'. "
+                    f"Valid keys: {', '.join(sorted(_REGISTRY_AUTH_ENTRY_KEYS))}",
+                    level="warning",
+                ))
+        errors.extend(_validate_secret_field(entry, "username", entry_path))
+        errors.extend(_validate_secret_field(entry, "password", entry_path))
     return errors
 
 
@@ -653,6 +721,8 @@ def _validate_containers(path: str, data: Any) -> list[ConfigError]:
     for opt in BLOCK_OPTIONS["containers"]:
         if opt.secret:
             errors.extend(_validate_secret_field(data, opt.key, path))
+    if "registry_auth" in data:
+        errors.extend(_validate_registry_auth(f"{path}.registry_auth", data["registry_auth"]))
 
     for key in data:
         if key not in _CONTAINERS_KEYS:
@@ -702,13 +772,16 @@ def _validate_containers(path: str, data: Any) -> list[ConfigError]:
                 "Must be a list of path strings",
             ))
 
-    # scanners: must be a list of valid sub-scanner names
+    # scanners: a list or a comma-separated string of sub-scanner names,
+    # the two shapes ``validate_sub_scanners`` accepts at runtime.
     if "scanners" in data:
         sc = data["scanners"]
+        if isinstance(sc, str):
+            sc = [s for s in sc.split(",") if s.strip()]
         if not isinstance(sc, list):
             errors.append(ConfigError(
                 f"{path}.scanners",
-                f"Must be a list. Valid values: "
+                f"Must be a list or a comma-separated string. Valid values: "
                 f"{', '.join(sorted(_CONTAINER_SUB_SCANNERS))}",
             ))
         else:

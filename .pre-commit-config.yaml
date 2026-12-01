@@ -121,4 +121,4 @@ repos:
           - yamllint==1.38.0
           - flake8==7.3.0
         pass_filenames: false
-        files: ^(argus/core/config_options\.py|argus/scanners/.*\.py|argus/linters/.*\.py|argus-config\.schema\.json)$
+        files: ^(argus/__init__\.py|argus/core/config_options\.py|argus/reporters/__init__\.py|argus/scanners/.*\.py|argus/linters/.*\.py|argus-config\.schema\.json)$

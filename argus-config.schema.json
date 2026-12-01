@@ -6,9 +6,14 @@
   "type": "object",
   "properties": {
     "version": {
-      "type": "string",
+      "type": [
+        "string",
+        "number"
+      ],
       "enum": [
-        "1.0"
+        "1.0",
+        "1",
+        1
       ],
       "description": "Config version",
       "default": "1.0"
@@ -70,12 +75,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -153,12 +165,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -195,12 +214,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -268,10 +294,7 @@
             "expose_ignore_ports": {
               "type": "array",
               "items": {
-                "type": [
-                  "string",
-                  "integer"
-                ]
+                "type": "string"
               },
               "description": "Exposed ports to suppress entirely.",
               "examples": [
@@ -291,10 +314,7 @@
             "expose_warn_ports": {
               "type": "array",
               "items": {
-                "type": [
-                  "string",
-                  "integer"
-                ]
+                "type": "string"
               },
               "description": "Override the WARN-list of exposed ports."
             },
@@ -360,12 +380,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -419,12 +446,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -478,12 +512,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -554,12 +595,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -613,12 +661,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -682,12 +737,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -741,12 +803,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -800,12 +869,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -880,12 +956,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -966,12 +1049,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -1034,12 +1124,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -1093,12 +1190,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -1251,12 +1355,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -1317,12 +1428,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -1384,12 +1502,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -1475,12 +1600,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -1544,6 +1676,11 @@
               "type": "string",
               "description": "Token for zizmor's online audits. Local backend only; defaults to $GITHUB_TOKEN."
             },
+            "github_token_env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "Name of the environment variable that holds github_token."
+            },
             "enabled": {
               "type": "boolean",
               "description": "Run this scanner. Disabled scanners are skipped."
@@ -1557,12 +1694,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -1640,12 +1784,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -1706,12 +1857,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -1864,12 +2022,19 @@
             },
             "severity_threshold": {
               "type": "string",
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "none"
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
               ],
               "description": "Fail the scan at or above this severity (overrides the global threshold)."
             },
@@ -1933,12 +2098,19 @@
         },
         "severity_threshold": {
           "type": "string",
-          "enum": [
-            "critical",
-            "high",
-            "medium",
-            "low",
-            "none"
+          "anyOf": [
+            {
+              "enum": [
+                "critical",
+                "high",
+                "medium",
+                "low",
+                "none"
+              ]
+            },
+            {
+              "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+            }
           ],
           "description": "Exit non-zero when a finding is at or above this severity."
         },
@@ -2017,21 +2189,35 @@
       "properties": {
         "cve_source": {
           "type": "string",
-          "enum": [
-            "nvd",
-            "cve_org",
-            "github",
-            "mitre"
+          "anyOf": [
+            {
+              "enum": [
+                "nvd",
+                "cve_org",
+                "github",
+                "mitre"
+              ]
+            },
+            {
+              "pattern": "^([nN][vV][dD]|[cC][vV][eE]_[oO][rR][gG]|[gG][iI][tT][hH][uU][bB]|[mM][iI][tT][rR][eE])$"
+            }
           ],
           "description": "CVE link target",
           "default": "nvd"
         },
         "open_location": {
           "type": "string",
-          "enum": [
-            "ask",
-            "local",
-            "remote"
+          "anyOf": [
+            {
+              "enum": [
+                "ask",
+                "local",
+                "remote"
+              ]
+            },
+            {
+              "pattern": "^([aA][sS][kK]|[lL][oO][cC][aA][lL]|[rR][eE][mM][oO][tT][eE])$"
+            }
           ],
           "description": "Open location",
           "default": "ask"
@@ -2190,20 +2376,14 @@
         "expose_warn_ports": {
           "type": "array",
           "items": {
-            "type": [
-              "string",
-              "integer"
-            ]
+            "type": "string"
           },
           "description": "Warn ports"
         },
         "expose_ignore_ports": {
           "type": "array",
           "items": {
-            "type": [
-              "string",
-              "integer"
-            ]
+            "type": "string"
           },
           "description": "Ignore ports"
         },

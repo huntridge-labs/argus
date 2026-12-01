@@ -27,12 +27,14 @@ decision: |-
     every scanner and linter (BASE_OPTIONS plus per-scanner options).
     ConfigOption gains the fields the other consumers need: a default,
     nested children for object and list-of-object keys, `secret` for a
-    credential that takes either `<key>` or `<key>_env`, and `no_effect`
-    for keys that are accepted but do nothing.
-  - schema.py takes its allowed key sets and credential fields from those
-    declarations, and checks unknown keys per scanner rather than against
-    one set shared by every scanner. Its type and value checks stay
-    hand-written.
+    credential that takes either `<key>` or `<key>_env`, `no_effect`
+    for keys that are accepted but do nothing, and `ignore_case` for
+    enums the runtime lowercases.
+  - schema.py takes its allowed key sets, enum values and credential
+    fields from those declarations, and checks unknown keys per scanner
+    rather than against one set shared by every scanner. List, integer
+    and nested keys get a type check from their declared kind; the
+    specific checks (ports, platform, image entries) stay hand-written.
   - argus-config.schema.json is generated from the declarations by
     `python -m scripts.ci.check_config_schema --fix`, and CI fails when the
     committed file is stale.

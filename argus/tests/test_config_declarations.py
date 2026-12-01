@@ -106,7 +106,70 @@ class TestCredentials:
     def test_credentials_stay_off_the_ui_surface(self):
         for entry in config_surface(include_schema=False)["scanners"]:
             keys = {o["key"] for o in entry["options"]}
-            assert not {"registry_password", "openai_api_key", "auth"} & keys, entry["name"]
+            assert not {"registry_password", "openai_api_key", "github_token", "auth"} & keys, entry["name"]
+
+    def test_literal_github_token_gets_the_secret_warning(self):
+        cfg = {"scanners": {"supply-chain": {"github_token": "ghp_" + "a" * 36}}}
+        assert any("github_token" in p and "literal" in p.lower() for p in _problems(cfg))
+
+
+class TestRegistryAuth:
+    def _cfg(self, value):
+        return {"containers": {"images": [{"image": "a:1"}], "registry_auth": value}}
+
+    def test_literal_password_warns(self):
+        problems = _problems(self._cfg({"ghcr.io": {"password": "ghp_" + "a" * 36}}))
+        assert any(p.startswith("warning containers.registry_auth.ghcr.io.password") for p in problems)
+
+    def test_bad_env_name_errors(self):
+        problems = _problems(self._cfg({"ghcr.io": {"password_env": "not valid"}}))
+        assert any(p.startswith("error containers.registry_auth.ghcr.io.password_env") for p in problems)
+
+    @pytest.mark.parametrize("value", ["oops", {"ghcr.io": "oops"}])
+    def test_non_mapping_errors(self, value):
+        assert any(p.startswith("error containers.registry_auth") for p in _problems(self._cfg(value)))
+
+    def test_unknown_entry_key_warns(self):
+        problems = _problems(self._cfg({"ghcr.io": {"token": "x"}}))
+        assert any(p.startswith("warning containers.registry_auth.ghcr.io.token") for p in problems)
+
+
+class TestValidateAndEditorAgree:
+    """Shapes where the editor and ``argus validate`` used to disagree."""
+
+    def test_containers_scanners_comma_string(self):
+        cfg = {"containers": {"images": [{"image": "a:1"}], "scanners": "trivy,grype"}}
+        assert _problems(cfg) == [] and _schema_errors(cfg) == []
+
+    def test_integer_port_rejected_by_both(self):
+        cfg = {"scanners": {"container": {"image_ref": "a:1", "expose_ignore_ports": [22]}}}
+        assert any(p.startswith("error") for p in _problems(cfg))
+        assert _schema_errors(cfg)
+
+    @pytest.mark.parametrize("cfg", [
+        {"view": {"cve_source": "GitHub"}},
+        {"reporting": {"severity_threshold": "HIGH"}},
+    ])
+    def test_case_the_runtime_lowercases_is_accepted_by_both(self, cfg):
+        assert _problems(cfg) == [] and _schema_errors(cfg) == []
+
+    def test_unquoted_version_number(self):
+        assert _problems({"version": 1.0}) == [] and _schema_errors({"version": 1.0}) == []
+
+    @pytest.mark.parametrize("scanner,key", [
+        ("mumps", "extensions"), ("lint-shell", "exclude_codes"), ("lint-dockerfile", "ignore_rules"),
+    ])
+    def test_string_for_a_list_key_errors(self, scanner, key):
+        """A scanner would read the string one character at a time."""
+        cfg = {"scanners": {scanner: {key: ".m"}}}
+        assert any(p.startswith(f"error scanners.{scanner}.{key}") for p in _problems(cfg))
+        assert _schema_errors(cfg)
+
+
+def test_surface_keeps_a_false_default():
+    zap = next(s for s in config_surface(include_schema=False)["scanners"] if s["name"] == "zap")
+    spider = next(o for o in zap["options"] if o["key"] == "spider")
+    assert spider["default"] is False
 
 
 class TestGeneratedSchema:

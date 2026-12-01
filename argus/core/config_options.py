@@ -22,6 +22,7 @@ per-scanner options) into one dict — the single call an external consumer make
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -80,6 +81,8 @@ class ConfigOption:
     children: tuple["ConfigOption", ...] | None = None
     #: Accepted for compatibility but read by nothing; ``argus validate`` warns.
     no_effect: bool = False
+    #: The runtime lowercases an enum value before using it, so any case is valid.
+    ignore_case: bool = False
     #: JSON-schema fragment that replaces the one derived from ``kind``, for
     #: keys that accept more than one shape (for example a path or a list).
     schema: dict[str, Any] | None = field(default=None, compare=False, hash=False)
@@ -92,7 +95,11 @@ class ConfigOption:
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d.pop("schema", None)
-        return {k: v for k, v in d.items() if v not in (None, "", False) or k in ("key", "label", "kind")}
+        d.pop("ignore_case", None)
+        return {
+            k: v for k, v in d.items()
+            if v not in (None, "", False) or k in ("key", "label", "kind") or (k == "default" and v is not None)
+        }
 
 
 @dataclass(frozen=True)
@@ -278,8 +285,9 @@ _SCANNER_EXTRAS: dict[str, tuple[ConfigOption, ...]] = {
         ConfigOption("run_actionlint", "Run actionlint", "bool", "Also run actionlint. Local backend only.", default=True),
         ConfigOption("persona", "zizmor persona", "string", "zizmor audit persona.", example="pedantic"),
         ConfigOption(
-            "github_token", "GitHub token", "string",
-            "Token for zizmor's online audits. Local backend only; defaults to $GITHUB_TOKEN.",
+            "github_token", "GitHub token",
+            help="Token for zizmor's online audits. Local backend only; defaults to $GITHUB_TOKEN.",
+            secret=True,
         ),
     ),
     "promptfoo": (
@@ -439,9 +447,12 @@ BLOCK_OPTIONS: dict[str, tuple[ConfigOption, ...]] = {
     "view": (
         ConfigOption(
             "cve_source", "CVE link target", "enum",
-            choices=("nvd", "cve_org", "github", "mitre"), default="nvd",
+            choices=("nvd", "cve_org", "github", "mitre"), default="nvd", ignore_case=True,
         ),
-        ConfigOption("open_location", "Open location", "enum", choices=("ask", "local", "remote"), default="ask"),
+        ConfigOption(
+            "open_location", "Open location", "enum",
+            choices=("ask", "local", "remote"), default="ask", ignore_case=True,
+        ),
         ConfigOption("editor", "Editor", "string", "Command used to open a finding's file."),
     ),
     "containers": (
@@ -497,7 +508,11 @@ BLOCK_OPTIONS: dict[str, tuple[ConfigOption, ...]] = {
 }
 
 #: Top-level keys besides ``scanners`` and the blocks above.
-_VERSION = ConfigOption("version", "Config version", "enum", choices=("1.0",), default="1.0")
+_VERSION = ConfigOption(
+    "version", "Config version", "enum", choices=("1.0",), default="1.0",
+    # An unquoted ``version: 1.0`` is a YAML float; ``argus validate`` accepts it.
+    schema={"type": ["string", "number"], "enum": ["1.0", "1", 1]},
+)
 NO_EFFECT_BLOCKS = frozenset({"dast"})
 
 
@@ -534,10 +549,17 @@ _KIND_SCHEMA: dict[str, dict[str, Any]] = {
     "path_globs": {"type": "string"},
     "rule_ids": _STRING_OR_LIST,
     "string_list": {"type": "array", "items": {"type": "string"}},
-    "port_list": {"type": "array", "items": {"type": ["string", "integer"]}},
+    "port_list": {"type": "array", "items": {"type": "string"}},
     "int": {"type": "integer"},
     "mapping": {"type": "object", "additionalProperties": {"type": "string"}},
 }
+
+
+def _any_case(choices) -> str:
+    """A regex matching any of ``choices`` in any letter case (draft-07 has no (?i))."""
+    def one(word: str) -> str:
+        return "".join(f"[{c.lower()}{c.upper()}]" if c.isalpha() else re.escape(c) for c in word)
+    return "^(" + "|".join(one(c) for c in choices) + ")$"
 
 
 def _option_schema(opt: ConfigOption) -> dict[str, Any]:
@@ -545,6 +567,9 @@ def _option_schema(opt: ConfigOption) -> dict[str, Any]:
         out = dict(opt.schema)
     elif opt.kind in ("severity", "enum"):
         out = {"type": "string", "enum": list(opt.choices or ())}
+        if opt.ignore_case or opt.kind == "severity":
+            # Editors still suggest the enum; the pattern accepts other cases.
+            out = {"type": "string", "anyOf": [{"enum": list(opt.choices or ())}, {"pattern": _any_case(opt.choices or ())}]}
     elif opt.kind == "object":
         out = _object_schema(opt.children) if opt.children is not None else {"type": "object"}
     elif opt.kind == "object_list":
