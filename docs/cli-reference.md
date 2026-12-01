@@ -1,6 +1,6 @@
 # Argus CLI Reference (v1.15.2-rc.0)
 
-> Auto-generated from argparse definitions on 2026-11-30.
+> Auto-generated from argparse definitions on 2026-12-01.
 > Do not edit manually — run `python -m scripts.ci.gen_cli_docs` to regenerate.
 
 Argus Security Scanner — comprehensive security scanning for your codebase
@@ -99,7 +99,7 @@ argus scan [-h] [--no-update-check] [--path PATH] [--config CONFIG]
 | `--path`, `-p` | Path to scan for every scanner. Overrides per-scanner path: in argus.yml (default: each scanner's path:, else the current directory) |  |
 | `--config`, `-c` | Path to argus.yml config file |  |
 | `--output-dir`, `-o` | Output directory for results (default: ./argus-results) |  |
-| `--severity-threshold`, `-s` | Fail threshold severity level (default: from config) (critical, high, medium, low, none) |  |
+| `--severity-threshold`, `-s` | Fail threshold severity level for every scanner; replaces argus.yml's global and per-scanner thresholds (default: from config) (critical, high, medium, low, none) |  |
 | `--format`, `-f` | Output format (can be repeated; default: terminal) (terminal, markdown, sarif, json, github, gitlab, junit, openvex) |  |
 | `--list` | List available scanners and exit | `false` |
 | `--verbose` | Alias for --debug. Full firehose: subprocess output, vulnerability-DB updates, every engine log line. | `false` |

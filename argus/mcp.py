@@ -159,7 +159,7 @@ def _stale_warning(age_seconds: int) -> str:
 async def argus_scan(
     scanners: list[str] | None = None,
     path: str = ".",
-    severity_threshold: str = "none",
+    severity_threshold: str | None = None,
 ) -> str:
     """Run security scanners against a codebase.
 
@@ -173,7 +173,9 @@ async def argus_scan(
         path: File or directory to scan. Most scanners accept both.
               Defaults to current directory.
         severity_threshold: Minimum severity to fail on — "critical", "high",
-                            "medium", "low", or "none" (never fail). Defaults to "none".
+                            "medium", "low", or "none" (never fail). Applies to
+                            every scanner, replacing argus.yml's global and
+                            per-scanner thresholds. Omit it to use argus.yml's.
 
     Returns:
         JSON object with scanner results, severity counts, and passed/failed status.
@@ -187,9 +189,14 @@ async def argus_scan(
 
         config = ArgusConfig.load()
 
-        if severity_threshold != "none":
-            config.reporting.severity_threshold = Severity.from_string(
-                severity_threshold,
+        if severity_threshold is not None:
+            # Like --severity-threshold: the threshold asked for here applies
+            # to every scanner, per-scanner ones in argus.yml included, and
+            # "none" means never fail (ADR-628).
+            config.clear_scanner_thresholds()
+            config.reporting.severity_threshold = (
+                None if severity_threshold == "none"
+                else Severity.from_string(severity_threshold)
             )
 
         engine = ArgusEngine(config)
@@ -602,6 +609,7 @@ def _summarize_results(results_data: dict) -> dict[str, Any]:
     summary: dict[str, Any] = {
         "passed": results_data.get("passed"),
         "severity_threshold": results_data.get("severity_threshold"),
+        "scanner_severity_thresholds": results_data.get("scanner_severity_thresholds") or {},
         "counts": {
             "critical": results_data.get("critical_count", 0),
             "high": results_data.get("high_count", 0),
@@ -842,8 +850,13 @@ async def read_config() -> str:
         scanners = {}
         for sname, scfg in config.scanners.items():
             entry = {"enabled": scfg.enabled, "path": scfg.path}
-            if scfg.severity_threshold:
-                entry["severity_threshold"] = scfg.severity_threshold.value
+            # overrides_threshold, not the value: a per-scanner ``none``
+            # parses to None and still replaces the global threshold
+            # (ADR-628), so it has to show up as "none".
+            if scfg.overrides_threshold:
+                entry["severity_threshold"] = (
+                    scfg.severity_threshold.value if scfg.severity_threshold else "none"
+                )
             if scfg.config_file:
                 entry["config_file"] = scfg.config_file
             if scfg.extra:

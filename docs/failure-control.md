@@ -14,20 +14,36 @@ By default, security scanners report findings but do not fail. Use `severity_thr
 
 ### SDK (argus.yml)
 
-Set `severity_threshold` in your config file or via CLI flag:
+Set `reporting.severity_threshold` in your config file or via CLI flag:
 
 ```yaml
 # argus.yml
 scanners:
-  - gitleaks
-  - bandit
+  gitleaks: {}
+  bandit: {}
 
-severity_threshold: high  # Fail on HIGH or CRITICAL findings
+reporting:
+  severity_threshold: high  # Fail on HIGH or CRITICAL findings
 ```
 
 ```bash
 python -m argus scan --config argus.yml --severity-threshold high
 ```
+
+A scanner can have its own threshold, which replaces the global one for that scanner's findings. `none` means that scanner never fails the scan:
+
+```yaml
+reporting:
+  severity_threshold: high
+scanners:
+  gitleaks:
+    severity_threshold: low    # fail on any secret
+  osv:
+    severity_threshold: none   # report dependency findings, never fail on them
+  bandit: {}                   # uses the global threshold
+```
+
+`--severity-threshold` on the command line sets the threshold for the whole run and replaces both the global and the per-scanner thresholds. Per-scanner thresholds apply to `argus scan` of source; `argus scan container` and `argus scan zap` use only `--severity-threshold`.
 
 ### Composite Actions (GitHub Actions)
 

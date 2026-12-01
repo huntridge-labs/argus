@@ -191,8 +191,17 @@ class TerminalReporter:
             )
 
         if not summary.threshold_passed:
-            threshold = summary.severity_threshold.value if summary.severity_threshold else "none"
-            print(f"Status: FAIL (findings above threshold: {threshold})")
+            if summary.scanner_thresholds:
+                # Per-scanner thresholds (ADR-628): name which scanner failed
+                # at which threshold, since they can differ.
+                failing = ", ".join(
+                    f"{name} at {summary.threshold_for(name).value}"
+                    for name in summary.failing_scanners
+                )
+                print(f"Status: FAIL (findings above threshold: {failing})")
+            else:
+                threshold = summary.severity_threshold.value if summary.severity_threshold else "none"
+                print(f"Status: FAIL (findings above threshold: {threshold})")
         elif incomplete:
             print(
                 f"Status: INCOMPLETE ({len(incomplete)} scanner(s) skipped "
