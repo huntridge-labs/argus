@@ -223,3 +223,45 @@ class TestReporterRegistrySync:
         cfg = {"reporting": {"formats": ["nonsense"]}}
         errs = _errors(cfg)
         assert _has_at(errs, "reporting.formats[0]", "Invalid format")
+
+
+# --------------------------------------------------------------------- #
+# Keys inside declared object options                                   #
+# --------------------------------------------------------------------- #
+
+
+class TestNestedObjectKeys:
+    def test_unknown_key_in_declared_object_warns(self):
+        cfg = {"scanners": {"mumps": {"interprocedural": {"enabled": True, "bogus": 1}}}}
+        warns = _warnings(cfg)
+        assert _has_at(warns, "scanners.mumps.interprocedural.bogus", "Unknown interprocedural key 'bogus'")
+        assert _errors(cfg) == []
+
+    def test_declared_keys_in_object_pass(self):
+        cfg = {"scanners": {"mumps": {
+            "interprocedural": {"enabled": True, "max_depth": 2},
+            "taint_sources": {"formals_untrusted": True, "patterns": ["X"]},
+        }}}
+        assert not _has_at(validate_config(cfg), "scanners.mumps.")
+
+    def test_nested_int_is_type_checked(self):
+        cfg = {"scanners": {"mumps": {"interprocedural": {"max_depth": "two"}}}}
+        assert _has_at(_errors(cfg), "scanners.mumps.interprocedural.max_depth", "Must be an integer")
+
+    def test_nested_string_list_is_type_checked(self):
+        cfg = {"scanners": {"mumps": {"taint_sources": {"patterns": "X"}}}}
+        assert _has_at(_errors(cfg), "scanners.mumps.taint_sources.patterns", "list of strings")
+
+    def test_free_form_object_accepts_any_key(self):
+        cfg = {"scanners": {"mumps": {"rules": {"M202": {"enabled": False}}}}}
+        assert not _has_at(validate_config(cfg), "scanners.mumps.rules")
+
+    def test_zap_auth_unknown_key_warns_once(self):
+        cfg = {"scanners": {"zap": {"auth": {"typoed_key": "x"}}}}
+        hits = [w for w in _warnings(cfg) if w.path == "scanners.zap.auth.typoed_key"]
+        assert len(hits) == 1
+
+    def test_zap_auth_non_mapping_errors_once(self):
+        cfg = {"scanners": {"zap": {"auth": "not-a-dict"}}}
+        hits = [e for e in _errors(cfg) if e.path == "scanners.zap.auth"]
+        assert len(hits) == 1

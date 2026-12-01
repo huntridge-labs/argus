@@ -352,11 +352,14 @@ _HAND_CHECKED_SCANNER_KEYS = frozenset({
     "enabled", "path", "config_file", "exclude", "severity_threshold",
     "cmd_options", "max_duration_minutes",
     "expose_warn_ports", "expose_ignore_ports", "services_warn", "services_ignore",
+    "auth",  # zap.auth: _validate_zap_auth
 })
 
 
 def _check_kinds(path: str, data: dict, options: list[ConfigOption]) -> list[ConfigError]:
     """Type-check list, integer and nested keys from their declared kind.
+
+    Recurses into ``object`` options that declare ``children``.
 
     A string where a list belongs is read one character at a time by the
     scanner (``extensions: ".m"`` becomes ``(".", "m")``), so it's an error.
@@ -376,6 +379,14 @@ def _check_kinds(path: str, data: dict, options: list[ConfigOption]) -> list[Con
             errors.append(ConfigError(f"{path}.{opt.key}", f"Must be an integer, got {value!r}"))
         elif opt.kind in ("object", "mapping") and not isinstance(value, dict):
             errors.append(ConfigError(f"{path}.{opt.key}", f"Must be a mapping, got {type(value).__name__}"))
+        elif opt.kind == "object" and opt.children is not None:
+            # Match the generated schema one level down: type-check the declared
+            # keys, and warn on undeclared ones as an unknown top-level key does.
+            children = list(opt.children)
+            errors.extend(_check_kinds(f"{path}.{opt.key}", value, children))
+            errors.extend(_unknown_or_no_effect(
+                f"{path}.{opt.key}", value, children, f"{opt.key} key",
+            ))
     return errors
 
 
