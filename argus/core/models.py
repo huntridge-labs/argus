@@ -390,6 +390,10 @@ class ScanSummary:
 
     results: list[ScanResult] = field(default_factory=list)
     severity_threshold: Optional[Severity] = None
+    # Per-scanner thresholds from ``scanners.<name>.severity_threshold``
+    # (ADR-628). A scanner listed here is judged by its own threshold
+    # instead of ``severity_threshold``; None means it never fails the scan.
+    scanner_thresholds: dict[str, Optional[Severity]] = field(default_factory=dict)
     # Scan-time context — where the scan ran + what commit it saw.
     # Populated by the engine at ScanSummary construction; None when
     # a ScanSummary is built outside the engine (e.g. tests, the diff
@@ -440,16 +444,26 @@ class ScanSummary:
     def total_count(self) -> int:
         return sum(r.total_count for r in self.results)
 
+    def threshold_for(self, scanner: str) -> Optional[Severity]:
+        """The threshold ``scanner``'s findings are judged by."""
+        if scanner in self.scanner_thresholds:
+            return self.scanner_thresholds[scanner]
+        return self.severity_threshold
+
+    @property
+    def failing_scanners(self) -> list[str]:
+        """Scanners with a finding at or above their threshold."""
+        failing = []
+        for r in self.results:
+            threshold = self.threshold_for(r.scanner)
+            if threshold is not None and any(f.severity >= threshold for f in r.findings):
+                failing.append(r.scanner)
+        return failing
+
     @property
     def threshold_passed(self) -> bool:
-        """True if no findings meet or exceed the severity threshold."""
-        if self.severity_threshold is None:
-            return True
-        return not any(
-            f.severity >= self.severity_threshold
-            for r in self.results
-            for f in r.findings
-        )
+        """True if no scanner has a finding at or above its threshold."""
+        return not self.failing_scanners
 
     @property
     def incomplete_scanners(self) -> list[str]:
@@ -487,6 +501,11 @@ class ScanSummary:
             "complete": self.complete,
             "incomplete_scanners": self.incomplete_scanners,
         }
+        if self.scanner_thresholds:
+            out["scanner_severity_thresholds"] = {
+                name: t.value if t else "none"
+                for name, t in self.scanner_thresholds.items()
+            }
         if self.scan_context is not None:
             out["scan_context"] = self.scan_context.to_dict()
         if self.toolchain is not None:
@@ -503,12 +522,17 @@ class ScanSummary:
         ]
         threshold_str = data.get("severity_threshold")
         threshold = Severity.from_string(threshold_str) if threshold_str else None
+        scanner_thresholds = {
+            name: None if str(t).lower() == "none" else Severity.from_string(t)
+            for name, t in (data.get("scanner_severity_thresholds") or {}).items()
+        }
         scan_context = None
         if "scan_context" in data:
             scan_context = ScanContext.from_dict(data.get("scan_context"))
         return cls(
             results=results,
             severity_threshold=threshold,
+            scanner_thresholds=scanner_thresholds,
             scan_context=scan_context,
             toolchain=data.get("toolchain"),
             addons=data.get("addons"),

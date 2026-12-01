@@ -93,6 +93,10 @@ class ScannerConfig:
     severity_threshold: Optional[Severity] = None
     config_file: Optional[str] = None
     extra: dict = field(default_factory=dict)
+    #: True when argus.yml sets this scanner's ``severity_threshold``. Needed
+    #: because ``none`` and "not set" both parse to None: ``none`` means this
+    #: scanner never fails the scan, "not set" means use the global threshold.
+    overrides_threshold: bool = False
 
 
 @dataclass
@@ -315,6 +319,27 @@ class ArgusConfig:
             view=view,
         )
 
+    def scanner_thresholds(self) -> dict[str, Optional[Severity]]:
+        """Per-scanner severity thresholds that replace the global one.
+
+        A value of None means ``none``: that scanner's findings never fail
+        the scan. Scanners without their own threshold are left out.
+        """
+        return {
+            name: sc.severity_threshold
+            for name, sc in self.scanners.items()
+            if sc.overrides_threshold
+        }
+
+    def clear_scanner_thresholds(self) -> None:
+        """Drop every per-scanner threshold, so the global one applies to all.
+
+        ``--severity-threshold`` on the command line calls this: the flag
+        sets the threshold for the whole run (ADR-628).
+        """
+        for sc in self.scanners.values():
+            sc.overrides_threshold = False
+
     def get_scanner_config(self, scanner_name: str) -> ScannerConfig:
         """Return config for *scanner_name*, falling back to defaults.
 
@@ -359,6 +384,7 @@ def _parse_scanner_config(raw: dict) -> ScannerConfig:
         severity_threshold=_parse_severity(raw.get("severity_threshold")),
         config_file=raw.get("config_file"),
         extra=extra,
+        overrides_threshold=raw.get("severity_threshold") is not None,
     )
 
 

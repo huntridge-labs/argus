@@ -942,7 +942,8 @@ def _build_scan_parser(subparsers: argparse._SubParsersAction, parent: argparse.
         "--severity-threshold", "-s",
         choices=SEVERITY_CHOICES,
         default=None,
-        help="Fail threshold severity level (default: from config)",
+        help="Fail threshold severity level for every scanner; replaces argus.yml's "
+             "global and per-scanner thresholds (default: from config)",
     )
     scan_parser.add_argument(
         "--format", "-f",
@@ -2002,6 +2003,9 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
 
     # Override config with CLI arguments
     if args.severity_threshold:
+        # The flag sets the threshold for the whole run, per-scanner
+        # thresholds in argus.yml included (ADR-628).
+        config.clear_scanner_thresholds()
         if args.severity_threshold == "none":
             config.reporting.severity_threshold = None
         else:
@@ -2189,11 +2193,13 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
                         per_summary = _ScanSummary(
                             results=[],
                             severity_threshold=config.reporting.severity_threshold,
+                            scanner_thresholds=config.scanner_thresholds(),
                         )
                     per_file_summaries.append((info, per_summary))
             summary = _merge_sbom_summaries(
                 per_file_summaries,
                 severity_threshold=config.reporting.severity_threshold,
+                scanner_thresholds=config.scanner_thresholds(),
             )
             if sbom_batch_failures:
                 log.warning(
@@ -2613,7 +2619,7 @@ def _sbom_planned_scanners(sbom_files, capable, requested_scanner):
     return sorted(names), notes
 
 
-def _merge_sbom_summaries(per_file_summaries, severity_threshold):
+def _merge_sbom_summaries(per_file_summaries, severity_threshold, scanner_thresholds=None):
     """Collapse per-SBOM ScanSummary objects into a single ScanSummary.
 
     For each scanner we end up with one ScanResult whose findings span
@@ -2660,6 +2666,7 @@ def _merge_sbom_summaries(per_file_summaries, severity_threshold):
     return ScanSummary(
         results=merged_results,
         severity_threshold=severity_threshold,
+        scanner_thresholds=scanner_thresholds or {},
         scan_context=_ScanContext.capture(),
     )
 

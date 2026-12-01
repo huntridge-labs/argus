@@ -355,6 +355,7 @@ class ArgusEngine:
             return ScanSummary(
                 results=[],
                 severity_threshold=self.config.reporting.severity_threshold,
+                scanner_thresholds=self.config.scanner_thresholds(),
                 scan_context=ScanContext.capture(),
             )
 
@@ -404,6 +405,7 @@ class ArgusEngine:
         return ScanSummary(
             results=results,
             severity_threshold=self.config.reporting.severity_threshold,
+            scanner_thresholds=self.config.scanner_thresholds(),
             scan_context=ScanContext.capture(),
             toolchain=toolchain,
             addons=addons,

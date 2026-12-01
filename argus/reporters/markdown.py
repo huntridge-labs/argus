@@ -53,6 +53,12 @@ class MarkdownReporter:
             lines.append(
                 f"**Threshold**: {summary.severity_threshold.value}\n"
             )
+        if summary.scanner_thresholds:
+            overrides = ", ".join(
+                f"{name}: {t.value if t else 'none'}"
+                for name, t in sorted(summary.scanner_thresholds.items())
+            )
+            lines.append(f"**Per-scanner thresholds**: {overrides}\n")
 
         # Summary table
         lines.append("## Summary\n")
