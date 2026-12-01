@@ -84,8 +84,12 @@ DOCS: dict[str, str] = {
     "scanners.zap.cmd_options": "Extra ZAP CLI flags, appended after the built-in ones.",
     "scanners.zap.max_duration_minutes": "Hard cap on scan time (`-T <minutes>`).",
     "scanners.zap.auth": "Web-app login. See [Web-app authentication](#web-app-authentication-zap).",
-    "scanners.zap.registry_username": "Credentials for pulling a private app image.",
-    "scanners.zap.registry_password": "Credentials for pulling a private app image.",
+    "scanners.zap.registry_username": (
+        "Passed to the ZAP container as `ZAP_REGISTRY_USERNAME`. Nothing in the scan uses it yet."
+    ),
+    "scanners.zap.registry_password": (
+        "Passed to the ZAP container as `ZAP_REGISTRY_PASSWORD`. Nothing in the scan uses it yet."
+    ),
     "scanners.supply-chain.github_token": (
         "Token for zizmor's online audits. Local backend only; defaults to `$GITHUB_TOKEN`."
     ),
@@ -179,6 +183,7 @@ DOCS: dict[str, str] = {
         "Dockerfile to build locally, then scan. Mutually exclusive with `image`. The build isn't pushed "
         "anywhere."
     ),
+    "containers.images.context": "Build context for `dockerfile`.",
     "containers.images.name": "Name for the built image in reports. Build entries only.",
     "containers.images.cleanup": (
         "Remove this image after the scan. Unset uses the engine default; `false` keeps, for example, a "
@@ -211,8 +216,13 @@ def _type(opt) -> str:
     }.get(opt.kind, "string")
 
 
+def _cell(text: str) -> str:
+    """Escape a table cell: a bare ``|`` would end the cell."""
+    return text.replace("|", "\\|")
+
+
 def _default(opt) -> str:
-    return "" if opt.default is None else f"`{json.dumps(opt.default)}`"
+    return "" if opt.default is None else _cell(f"`{json.dumps(opt.default)}`")
 
 
 def _description(opt, path: str) -> str:
@@ -229,7 +239,7 @@ def _description(opt, path: str) -> str:
         )
     if opt.no_effect:
         text = "Accepted but has no effect."
-    return text
+    return _cell(text)
 
 
 def _key(opt) -> str:
@@ -250,16 +260,23 @@ def _table(options, path_prefix: str, *, default_column: bool = True) -> str:
     return "\n".join(lines)
 
 
-def _scanner_specific() -> str:
+def _scanner_own_options() -> list[tuple[str, list]]:
+    """(scanner, its keys beyond the common ones) for every scanner that has some."""
     from argus.core.config_options import BASE_OPTIONS, scanner_config_options
     from argus.scanners import SCANNER_REGISTRY
 
     base = {o.key for o in BASE_OPTIONS}
-    sections = []
+    out = []
     for name, cls in sorted(SCANNER_REGISTRY.items()):
         own = [o for o in scanner_config_options(name, cls) if o.key not in base]
-        if not own:
-            continue
+        if own:
+            out.append((name, own))
+    return out
+
+
+def _scanner_specific() -> str:
+    sections = []
+    for name, own in _scanner_own_options():
         sections.append(
             f"<details>\n<summary><strong><code>{name}</code></strong></summary>\n\n"
             f"{_table(own, f'scanners.{name}')}\n\n</details>"
@@ -284,23 +301,25 @@ def generate_blocks() -> dict[str, str]:
     }
 
 
-def declared_paths() -> set[str]:
-    """Every path a DOCS entry may use."""
-    from argus.core.config_options import BASE_OPTIONS, BLOCK_OPTIONS, child_options, scanner_config_options
-    from argus.scanners import SCANNER_REGISTRY
+def rendered_paths() -> set[str]:
+    """Every path whose DOCS text appears on the page.
 
-    paths = {f"scanners.{o.key}" for o in BASE_OPTIONS}
-    for name, cls in SCANNER_REGISTRY.items():
-        paths |= {f"scanners.{name}.{o.key}" for o in scanner_config_options(name, cls)}
-    for block, options in BLOCK_OPTIONS.items():
-        paths |= {f"{block}.{o.key}" for o in options}
-    paths |= {f"containers.images.{o.key}" for o in child_options(BLOCK_OPTIONS["containers"], "images")}
-    return paths
+    Built from the same option lists generate_blocks() renders, so a DOCS
+    entry for a key that isn't shown (a common key under one scanner, or a
+    key with no effect, whose text is fixed) counts as orphaned.
+    """
+    from argus.core.config_options import BASE_OPTIONS, BLOCK_OPTIONS, child_options
+
+    tables = [(BASE_OPTIONS, "scanners")]
+    tables += [(own, f"scanners.{name}") for name, own in _scanner_own_options()]
+    tables += [(BLOCK_OPTIONS[b], b) for b in ("reporting", "execution", "view", "containers")]
+    tables.append((child_options(BLOCK_OPTIONS["containers"], "images"), "containers.images"))
+    return {f"{prefix}.{o.key}" for options, prefix in tables for o in options if not o.no_effect}
 
 
 def orphaned_docs() -> list[str]:
     """DOCS entries for keys that are no longer declared."""
-    return sorted(set(DOCS) - declared_paths())
+    return sorted(set(DOCS) - rendered_paths())
 
 
 def splice(page: str, blocks: dict[str, str]) -> str:

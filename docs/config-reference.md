@@ -57,8 +57,8 @@ Every scanner accepts these:
 <!-- BEGIN GENERATED: config table scanners-common (python -m scripts.ci.check_config_docs --fix) -->
 | Property | Type | Default | Description |
 |---|---|---|---|
-| `enabled` | boolean |  | Set `false` to skip the scanner. |
-| `path` | string |  | Path to scan, relative to the repository root. `argus scan --path` overrides it for every scanner. Finding locations are always relative to the repository root (e.g. `infra/main.tf:4`). |
+| `enabled` | boolean | `true` | Set `false` to skip the scanner. |
+| `path` | string | `"."` | Path to scan, relative to the repository root. `argus scan --path` overrides it for every scanner. Finding locations are always relative to the repository root (e.g. `infra/main.tf:4`). |
 | `severity_threshold` | [severity](#severity-levels) |  | Replaces `reporting.severity_threshold` for this scanner's findings; `none` means this scanner never fails the run. Unset uses the global threshold. See [Failure Control](failure-control.md). |
 | `config_file` | string |  | The tool's own config file, relative to the repo root. Passed with the tool's config flag, so it works in Docker too. When unset, Argus looks for the tool's usual file at the scan root (see below). |
 | `exclude` | string |  | Comma-separated paths or patterns to exclude. |
@@ -275,8 +275,8 @@ Keys a scanner doesn't read get a validation warning and are passed through as e
 | `cmd_options` | list[string] |  | Extra ZAP CLI flags, appended after the built-in ones. |
 | `spider` | boolean | `false` | Crawl the target first. Local backend only. |
 | `auth` | mapping |  | Web-app login. See [Web-app authentication](#web-app-authentication-zap). |
-| `registry_username`, `registry_username_env` | string |  | Credentials for pulling a private app image. Prefer `registry_username_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
-| `registry_password`, `registry_password_env` | string |  | Credentials for pulling a private app image. Prefer `registry_password_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
+| `registry_username`, `registry_username_env` | string |  | Passed to the ZAP container as `ZAP_REGISTRY_USERNAME`. Nothing in the scan uses it yet. Prefer `registry_username_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
+| `registry_password`, `registry_password_env` | string |  | Passed to the ZAP container as `ZAP_REGISTRY_PASSWORD`. Nothing in the scan uses it yet. Prefer `registry_password_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
 | `healthcheck_url` | string |  | Accepted but has no effect. |
 | `app_image_ref` | string |  | Accepted but has no effect. |
 | `app_ports` | string |  | Accepted but has no effect. |
@@ -473,7 +473,7 @@ Each entry either pulls an image or builds one, never both:
 |---|---|---|
 | `image` | string | Image reference to pull and scan (e.g. `nginx:1.25`, `ghcr.io/org/app@sha256:...`). |
 | `dockerfile` | string | Dockerfile to build locally, then scan. Mutually exclusive with `image`. The build isn't pushed anywhere. |
-| `context` | string | Build context for dockerfile. |
+| `context` | string | Build context for `dockerfile`. |
 | `name` | string | Name for the built image in reports. Build entries only. |
 | `cleanup` | boolean | Remove this image after the scan. Unset uses the engine default; `false` keeps, for example, a large base image cached between runs. |
 <!-- END GENERATED: config table image-object -->

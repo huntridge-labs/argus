@@ -128,8 +128,8 @@ _STRING_OR_LIST: dict[str, Any] = {
 # ── Common knobs on every scanner ────────────────────────────────────────────
 
 BASE_OPTIONS: tuple[ConfigOption, ...] = (
-    ConfigOption("enabled", "Enabled", "bool", "Run this scanner. Disabled scanners are skipped."),
-    ConfigOption("path", "Path", "path", "Path to scan, relative to the repo root.", example="src"),
+    ConfigOption("enabled", "Enabled", "bool", "Run this scanner. Disabled scanners are skipped.", default=True),
+    ConfigOption("path", "Path", "path", "Path to scan, relative to the repo root.", example="src", default="."),
     ConfigOption(
         "severity_threshold",
         "Severity threshold",

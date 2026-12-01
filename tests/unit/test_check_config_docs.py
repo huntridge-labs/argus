@@ -1,5 +1,6 @@
 """Tests for scripts/ci/check_config_docs.py."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -61,6 +62,31 @@ class TestOrphans:
         page.write_text(_page(generate_blocks()), encoding="utf-8")
         assert mod.orphaned_docs() == ["reporting.no_such_key"]
         assert _run(monkeypatch, page) == 1
+
+
+    @pytest.mark.parametrize("path", [
+        "scanners.checkov.skip_check",   # a common key: shown once, under scanners.*
+        "scanners.zap.healthcheck_url",  # no effect: its text is fixed
+    ])
+    def test_docs_that_would_never_render_are_orphans(self, monkeypatch, path):
+        monkeypatch.setitem(mod.DOCS, path, "x")
+        assert path in mod.orphaned_docs()
+
+
+class TestCells:
+    def test_pipes_in_text_are_escaped(self, monkeypatch):
+        from argus.core.config_options import BLOCK_OPTIONS
+
+        monkeypatch.setitem(mod.DOCS, "view.editor", "vim | code")
+        row = next(line for line in mod._table(BLOCK_OPTIONS["view"], "view").splitlines() if "`editor`" in line)
+        assert r"vim \| code" in row
+        cells = re.split(r"(?<!\\)\|", row)[1:-1]
+        assert len(cells) == 4  # the escaped pipe didn't add a column
+
+    def test_common_defaults_are_shown(self):
+        common = generate_blocks()["scanners-common"]
+        assert '| `enabled` | boolean | `true` |' in common
+        assert '| `path` | string | `"."` |' in common
 
 
 class TestSplice:
