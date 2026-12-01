@@ -110,6 +110,19 @@ repos:
           - flake8==7.3.0
         pass_filenames: false
         files: ^(argus/cli\.py|docs/cli-reference\.md)$
+      - id: check-scanner-docs
+        name: Check scanner docs are up to date
+        entry: python -m scripts.ci.check_scanner_docs
+        language: python
+        # Imports the scanner registry, so it needs the same runtime deps as
+        # check-cli-docs above.
+        additional_dependencies:
+          - PyYAML==6.0.3
+          - packaging==26.3
+          - yamllint==1.38.0
+          - flake8==7.3.0
+        pass_filenames: false
+        files: ^(argus/scanners/.*\.py|docs/scanners\.md|\.github/actions/scanner-[^/]+/action\.yml)$
       - id: check-config-schema
         name: Check argus-config.schema.json is up to date
         entry: python -m scripts.ci.check_config_schema

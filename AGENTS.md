@@ -80,7 +80,7 @@ pytest --no-cov -q        # fast
 pre-commit run --all-files
 ```
 
-CI also runs `python -m scripts.ci.check_version_refs`, `check_version_drift`, `check_cli_docs`, `check_config_schema`, `check_architecture_sync` and `check_ai_index`. Run the relevant one if you touch versions, the CLI, `argus.yml` keys, the scanner, linter and reporter registries, or anything under `.ai/`.
+CI also runs `python -m scripts.ci.check_version_refs`, `check_version_drift`, `check_cli_docs`, `check_scanner_docs`, `check_config_schema`, `check_architecture_sync` and `check_ai_index`. Run the relevant one if you touch versions, the CLI, `argus.yml` keys, the scanner, linter and reporter registries, a `scanner-*` action, or anything under `.ai/`.
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat(scanner-bandit): ...`, `fix: ...`, `docs: ...`). PRs use `.github/PULL_REQUEST_TEMPLATE.md`; keep its `Closes #<issue>` line at the top.
 

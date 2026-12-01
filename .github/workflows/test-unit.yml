@@ -93,6 +93,10 @@ jobs:
         if: matrix.python-version == '3.15'
         run: python -m scripts.ci.check_cli_docs
 
+      - name: Check scanner docs are up to date
+        if: matrix.python-version == '3.15'
+        run: python -m scripts.ci.check_scanner_docs
+
       - name: Check argus-config.schema.json is up to date
         if: matrix.python-version == '3.15'
         run: python -m scripts.ci.check_config_schema

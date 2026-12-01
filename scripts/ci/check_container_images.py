@@ -51,9 +51,11 @@ TRANSIENT_MARKERS = (
     "connection refused",
     "connection reset by peer",
     "eof",
+    "timed out",
 )
 
 RETRY_DELAY_SECONDS = 3
+INSPECT_TIMEOUT_SECONDS = 30
 
 
 def is_transient(stderr: str) -> bool:
@@ -62,10 +64,23 @@ def is_transient(stderr: str) -> bool:
 
 
 def inspect(image: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["docker", "manifest", "inspect", image],
-        capture_output=True, text=True, timeout=30,
-    )
+    """Run ``docker manifest inspect``.
+
+    A registry that never answers is a transient failure, not a crash, so a
+    timeout comes back as a failed result whose stderr ``is_transient`` matches.
+    """
+    cmd = ["docker", "manifest", "inspect", image]
+    try:
+        return subprocess.run(
+            cmd, capture_output=True, text=True, timeout=INSPECT_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(
+            args=cmd,
+            returncode=1,
+            stdout="",
+            stderr=f"docker manifest inspect timed out after {INSPECT_TIMEOUT_SECONDS}s",
+        )
 
 
 def inspect_with_retry(image: str, attempts: int = 2) -> subprocess.CompletedProcess:
