@@ -44,6 +44,11 @@ jobs:
           check-latest: true
           cache: 'pnpm'
 
+      # Ask pnpm itself, so a pnpm major that stops reading a setting (as
+      # pnpm 11 did with .npmrc, #532) fails here instead of going quiet.
+      - name: Check pnpm applies the supply-chain settings
+        run: python3 -m scripts.ci.check_pnpm_config
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
