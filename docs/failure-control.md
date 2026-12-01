@@ -43,7 +43,7 @@ scanners:
   bandit: {}                   # uses the global threshold
 ```
 
-`--severity-threshold` on the command line sets the threshold for the whole run and replaces both the global and the per-scanner thresholds. Per-scanner thresholds apply to `argus scan` of source; `argus scan container` and `argus scan zap` use only `--severity-threshold`.
+`--severity-threshold` on the command line sets the threshold for the whole run and replaces both the global and the per-scanner thresholds. The same rules apply to `argus scan container` (per-scanner key `scanners.container.severity_threshold`) and `argus scan zap` (`scanners.zap.severity_threshold`).
 
 ### Composite Actions (GitHub Actions)
 
