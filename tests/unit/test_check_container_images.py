@@ -36,6 +36,7 @@ class TestIsTransient:
         "dial tcp: lookup registry-1.docker.io: no such host",
         "received unexpected HTTP status: 503 Service Unavailable",
         "TLS handshake timeout",
+        "docker manifest inspect timed out after 30s",
     ])
     def test_registry_noise_is_transient(self, stderr):
         assert cci.is_transient(stderr) is True
@@ -49,6 +50,37 @@ class TestIsTransient:
     ])
     def test_real_pin_problems_are_not_transient(self, stderr):
         assert cci.is_transient(stderr) is False
+
+
+def _raise_timeout(*_args, **kwargs):
+    raise subprocess.TimeoutExpired(cmd="docker manifest inspect", timeout=kwargs.get("timeout"))
+
+
+class TestInspectTimeout:
+    """A registry that never answers must not crash the check (#625)."""
+
+    def test_timeout_returns_a_transient_failure(self, monkeypatch):
+        monkeypatch.setattr(cci.subprocess, "run", _raise_timeout)
+
+        result = cci.inspect("img")
+
+        assert result.returncode != 0
+        assert cci.is_transient(result.stderr) is True
+
+    def test_timeout_is_retried(self, monkeypatch):
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            if len(calls) == 1:
+                _raise_timeout(**kwargs)
+            return _proc(0)
+
+        monkeypatch.setattr(cci.subprocess, "run", fake_run)
+        monkeypatch.setattr(cci.time, "sleep", lambda _s: None)
+
+        assert cci.inspect_with_retry("img").returncode == 0
+        assert len(calls) == 2
 
 
 class TestRetry:
@@ -113,6 +145,14 @@ class TestExitCodes:
         monkeypatch.setattr(
             cci, "inspect", lambda image: _proc(1, "toomanyrequests: rate limit")
         )
+        assert cci.main(["--tolerate-registry-errors"]) == 0
+
+    def test_timeout_fails_by_default(self, monkeypatch):
+        monkeypatch.setattr(cci.subprocess, "run", _raise_timeout)
+        assert cci.main([]) == 1
+
+    def test_timeout_tolerated_when_asked(self, monkeypatch):
+        monkeypatch.setattr(cci.subprocess, "run", _raise_timeout)
         assert cci.main(["--tolerate-registry-errors"]) == 0
 
     def test_missing_docker_is_skipped_not_failed(self, monkeypatch):
