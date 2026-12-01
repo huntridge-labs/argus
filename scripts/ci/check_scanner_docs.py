@@ -91,7 +91,10 @@ def _action_only_scanners(sdk_names: set[str]) -> list[dict]:
 
 
 def _action_link(name: str) -> str:
-    return f"[`scanner-{name}`](../.github/actions/scanner-{name}/README.md)"
+    """Link an action to its README, or to action.yml when it has no README."""
+    action_dir = ACTIONS_DIR / f"scanner-{name}"
+    target = "README.md" if (action_dir / "README.md").is_file() else "action.yml"
+    return f"[`scanner-{name}`](../.github/actions/scanner-{name}/{target})"
 
 
 def generate_tables() -> str:

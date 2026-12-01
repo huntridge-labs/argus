@@ -42,6 +42,11 @@ class TestGenerateTables:
         gosec_row = next(line for line in block.splitlines() if "[`gosec`]" in line)
         assert "scanner-gosec" not in gosec_row
 
+    def test_action_without_readme_links_action_yml(self):
+        # scanner-syft ships only action.yml; a README link would 404.
+        block = generate_tables()
+        assert "[`scanner-syft`](../.github/actions/scanner-syft/action.yml)" in block
+
     def test_action_only_table_skips_helpers_and_sdk_names(self):
         block = generate_tables()
         assert "scanner-codeql" in block

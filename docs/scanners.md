@@ -46,7 +46,7 @@ These run only as GitHub Actions, with no SDK scanner of their own:
 |---|---|
 | [`scanner-codeql`](../.github/actions/scanner-codeql/README.md) | Run CodeQL SAST analysis for a single language and generate reports |
 | [`scanner-dependency-review`](../.github/actions/scanner-dependency-review/README.md) | Run GitHub's dependency-review-action for PR-based dependency vulnerability and license compliance checking |
-| [`scanner-syft`](../.github/actions/scanner-syft/README.md) | Generate Software Bill of Materials (SBOM) using Syft. Supports scanning source code directories and container images |
+| [`scanner-syft`](../.github/actions/scanner-syft/action.yml) | Generate Software Bill of Materials (SBOM) using Syft. Supports scanning source code directories and container images |
 
 <!-- END GENERATED: scanner tables -->
 
@@ -69,12 +69,14 @@ The Go equivalent of Bandit. It inspects the Go AST for patterns such as hardcod
 
 ```yaml
 scanners:
-  - gosec
-scan_path: "."
-fail_on_severity: high
+  gosec:
+    config_file: .gosec.json   # passed as -conf
+    exclude: G104,G304         # comma-separated rule IDs, passed as -exclude
+reporting:
+  severity_threshold: high
 ```
 
-Optional per-scanner keys: `config_file` (a gosec config, passed as `-conf`) and `exclude` (comma-separated rule IDs, passed as `-exclude`).
+Both per-scanner keys are optional: `config_file` (a gosec config, passed as `-conf`) and `exclude` (comma-separated rule IDs, passed as `-exclude`).
 
 **Secret redaction:** for G101, gosec's `code` excerpt and `details` string contain the matched literal. Argus drops the excerpt and scrubs the literal from the description before the finding reaches any reporter, export or the MCP server.
 

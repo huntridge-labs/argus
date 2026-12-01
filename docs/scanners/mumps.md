@@ -91,12 +91,11 @@ Tune per-finding severity or disable a rule through the [configuration](#configu
 
 ```yaml
 scanners:
-  - mumps
-scan_path: ./routines
-fail_on_severity: high
-reporters:
-  - terminal
-  - sarif
+  mumps:
+    path: ./routines
+reporting:
+  formats: [terminal, sarif]
+  severity_threshold: high
 ```
 
 <details>
