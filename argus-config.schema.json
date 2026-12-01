@@ -2,169 +2,2138 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://raw.githubusercontent.com/huntridge-labs/argus/1.15.2-rc.0/argus-config.schema.json",
   "title": "Argus Security Scanner Configuration",
-  "description": "Configuration schema for argus.yml \u2014 the Argus security scanning pipeline. Docs: https://huntridge-labs.github.io/argus/",
+  "description": "Configuration schema for argus.yml, generated from argus/core/config_options.py. Docs: https://huntridge-labs.github.io/argus/",
   "type": "object",
   "properties": {
     "version": {
-      "type": "string",
-      "enum": [
-        "1.0"
+      "type": [
+        "string",
+        "number"
       ],
-      "description": "Configuration schema version. Currently only '1.0' is supported."
+      "enum": [
+        "1.0",
+        "1",
+        1
+      ],
+      "description": "Config version",
+      "default": "1.0"
     },
     "scanners": {
       "type": "object",
-      "description": "Scanner configurations. Each key is a scanner name (e.g. bandit, gitleaks, osv) mapped to its settings.",
-      "additionalProperties": {
-        "$ref": "#/definitions/scannerConfig"
-      }
-    },
-    "reporting": {
-      "$ref": "#/definitions/reportingConfig"
-    },
-    "execution": {
-      "$ref": "#/definitions/executionConfig"
-    },
-    "containers": {
-      "$ref": "#/definitions/containersConfig"
-    },
-    "dast": {
-      "$ref": "#/definitions/dastConfig"
-    }
-  },
-  "additionalProperties": false,
-  "definitions": {
-    "severityLevel": {
-      "type": "string",
-      "enum": [
-        "critical",
-        "high",
-        "medium",
-        "low",
-        "none"
-      ],
-      "description": "Severity threshold level. Findings at or above this level trigger a failure."
-    },
-    "scannerConfig": {
-      "type": "object",
-      "description": "Configuration for an individual scanner.",
+      "description": "Scanner settings, keyed by scanner name.",
       "properties": {
-        "enabled": {
-          "type": "boolean",
-          "description": "Whether this scanner is active. Disabled scanners are skipped during 'argus scan'.",
-          "default": true
-        },
-        "path": {
-          "type": "string",
-          "description": "Path to scan, relative to the repository root.",
-          "default": "."
-        },
-        "severity_threshold": {
-          "$ref": "#/definitions/severityLevel",
-          "description": "Per-scanner severity threshold. Overrides the reporting-level threshold for this scanner."
-        },
-        "config_file": {
-          "type": "string",
-          "description": "Path to a scanner-specific configuration file (e.g. pyproject.toml for Bandit, .checkov.yaml for Checkov)."
-        },
-        "exclude": {
-          "type": "string",
-          "description": "Comma-separated list of paths or patterns to exclude from this scanner's analysis."
-        },
-        "image_ref": {
-          "type": "string",
-          "description": "Container image reference for container scanning (e.g. 'myapp:latest')."
-        },
-        "target_url": {
-          "type": "string",
-          "description": "URL of the target application for DAST scanning (e.g. 'http://localhost:3000')."
-        },
-        "scanners": {
-          "type": "string",
-          "description": "Comma-separated list of sub-scanners for container scanning (e.g. 'trivy,grype,syft')."
-        },
-        "scan_type": {
-          "type": "string",
-          "description": "Scan type for DAST scanners (e.g. 'baseline', 'full')."
-        },
-        "framework": {
-          "type": "string",
-          "description": "Framework filter for Checkov (e.g. 'terraform', 'kubernetes')."
-        },
-        "check": {
+        "bandit": {
           "type": [
-            "string",
-            "array"
+            "object",
+            "null"
           ],
-          "items": {
-            "type": "string"
+          "properties": {
+            "check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Run only these bandit test IDs.",
+              "examples": [
+                "B201,B301"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Bandit test IDs to ignore (e.g. B311).",
+              "examples": [
+                "B311,B404"
+              ]
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            }
           },
-          "description": "Specific check ID(s) to run (scanner-dependent)."
+          "additionalProperties": false
         },
-        "skip_check": {
+        "checkov": {
           "type": [
-            "string",
-            "array"
+            "object",
+            "null"
           ],
-          "items": {
-            "type": "string"
+          "properties": {
+            "framework": {
+              "type": "string",
+              "description": "Limit to one framework.",
+              "examples": [
+                "terraform"
+              ]
+            },
+            "check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Run only these check IDs.",
+              "examples": [
+                "CKV_AWS_20"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Check IDs to ignore (e.g. CKV_AWS_1).",
+              "examples": [
+                "CKV_AWS_1,CKV_AWS_20"
+              ]
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            }
           },
-          "description": "Comma-separated rule ID(s) to drop from results. Works for every scanner: passed to the tool when it has a skip flag (bandit, checkov), filtered after the scan otherwise (e.g. trivy-iac accepts AWS-0017 or AVD-AWS-0017)."
+          "additionalProperties": false
         },
-        "ignore_file": {
-          "type": "string",
-          "description": "Native ID ignore file passed to the tool (trivy, trivy-iac: --ignorefile). Defaults to .trivyignore / .trivyignore.yaml at the scan root."
+        "clamav": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
         },
-        "config": {
-          "type": "string",
-          "description": "Inline scanner configuration string (scanner-dependent)."
+        "container": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "image_ref": {
+              "type": "string",
+              "description": "Container image to scan.",
+              "examples": [
+                "myapp:latest"
+              ]
+            },
+            "scanners": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated.",
+              "examples": [
+                "trivy,grype,syft,exposure,services"
+              ]
+            },
+            "expose_ignore_ports": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Exposed ports to suppress entirely.",
+              "examples": [
+                "22/tcp,3306/tcp"
+              ]
+            },
+            "services_ignore": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Declared services to suppress (case-insensitive).",
+              "examples": [
+                "cron,rsyslog"
+              ]
+            },
+            "expose_warn_ports": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Override the WARN-list of exposed ports."
+            },
+            "services_warn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Override the WARN-list of services."
+            },
+            "vex": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "OpenVEX document(s) \u2014 path or list \u2014 passed to trivy + grype to drop not_affected / fixed findings.",
+              "examples": [
+                ".vex/argus.openvex.json"
+              ]
+            },
+            "platform": {
+              "type": "string",
+              "description": "Image platform to scan, as os/arch[/variant].",
+              "examples": [
+                "linux/arm64"
+              ]
+            },
+            "registry_username": {
+              "type": "string",
+              "description": "Registry login for the image."
+            },
+            "registry_username_env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "Name of the environment variable that holds registry_username."
+            },
+            "registry_password": {
+              "type": "string",
+              "description": "Registry password or token."
+            },
+            "registry_password_env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "Name of the environment variable that holds registry_password."
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
         },
-        "registry_username": {
-          "type": "string",
-          "description": "Username for private container registry authentication."
+        "gitleaks": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
         },
-        "registry_password": {
-          "type": "string",
-          "description": "Password or token for private container registry authentication. Prefer environment variables over hardcoding."
+        "gosec": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "grype": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "vex": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "OpenVEX document(s) \u2014 path or list \u2014 to drop not_affected / fixed findings via grype --vex.",
+              "examples": [
+                ".vex/argus.openvex.json"
+              ]
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "kics": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "lint-dockerfile": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "ignore_rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "hadolint rule IDs to ignore.",
+              "examples": [
+                "DL3008"
+              ]
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "lint-javascript": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "lint-json": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "lint-python": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "max_line_length": {
+              "type": "integer",
+              "description": "Max line length"
+            },
+            "ignore": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "flake8 codes to ignore.",
+              "examples": [
+                "E501,W503"
+              ]
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "lint-shell": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "shell": {
+              "type": "string",
+              "description": "Shell dialect",
+              "examples": [
+                "bash"
+              ]
+            },
+            "severity": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "info",
+                "style"
+              ],
+              "description": "Minimum severity"
+            },
+            "exclude_codes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "ShellCheck codes to ignore.",
+              "examples": [
+                "SC2086"
+              ]
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "lint-terraform": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "run_tflint": {
+              "type": "boolean",
+              "description": "Run tflint",
+              "default": true
+            },
+            "tflint_config": {
+              "type": "string",
+              "description": "tflint config"
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "lint-yaml": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "mumps": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "extensions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Extensions treated as MUMPS source.",
+              "default": [
+                ".m"
+              ]
+            },
+            "profile": {
+              "type": "string",
+              "description": "One of the built-in rule profiles.",
+              "examples": [
+                "security-only"
+              ]
+            },
+            "rules": {
+              "type": "object",
+              "description": "Keyed by rule ID (for example M202): enabled, severity and rule-specific keys."
+            },
+            "interprocedural": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Enabled",
+                  "default": false
+                },
+                "max_depth": {
+                  "type": "integer",
+                  "description": "Max depth",
+                  "default": 1
+                }
+              },
+              "additionalProperties": false,
+              "description": "Interprocedural analysis"
+            },
+            "taint_sources": {
+              "type": "object",
+              "properties": {
+                "formals_untrusted": {
+                  "type": "boolean",
+                  "description": "Treat formal parameters as untrusted",
+                  "default": false
+                },
+                "patterns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Regexes for extra taint sources."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Taint sources"
+            },
+            "sanitizers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Sanitizers"
+            },
+            "known_external_vars": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Known external variables"
+            },
+            "flag_generic_indirection": {
+              "type": "boolean",
+              "description": "Flag generic indirection",
+              "default": false
+            },
+            "scratch_globals": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Scratch globals",
+              "default": [
+                "^TMP",
+                "^UTILITY"
+              ]
+            },
+            "max_line_length": {
+              "type": "integer",
+              "description": "Max line length",
+              "default": 245
+            },
+            "extra_args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Passed to the nested scan on the container backend."
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "opengrep": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "config": {
+              "type": "string",
+              "description": "Semgrep-compatible rules (path or registry).",
+              "examples": [
+                "p/ci"
+              ]
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "osv": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "lockfile": {
+              "type": "string",
+              "description": "Scan a specific lockfile."
+            },
+            "recursive": {
+              "type": "boolean",
+              "description": "Recurse into subdirectories for lockfiles."
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "promptfoo": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "openai_api_key": {
+              "type": "string",
+              "description": "OpenAI API key"
+            },
+            "openai_api_key_env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "Name of the environment variable that holds openai_api_key."
+            },
+            "anthropic_api_key": {
+              "type": "string",
+              "description": "Anthropic API key"
+            },
+            "anthropic_api_key_env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "Name of the environment variable that holds anthropic_api_key."
+            },
+            "api_keys": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Map of provider environment variable to the host variable that holds it."
+            },
+            "cmd_options": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Passed verbatim to promptfoo."
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "supply-chain": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "zizmor_config": {
+              "type": "string",
+              "description": "zizmor config file with rule suppressions.",
+              "examples": [
+                ".zizmor.yml"
+              ]
+            },
+            "run_actionlint": {
+              "type": "boolean",
+              "description": "Also run actionlint. Local backend only.",
+              "default": true
+            },
+            "persona": {
+              "type": "string",
+              "description": "zizmor audit persona.",
+              "examples": [
+                "pedantic"
+              ]
+            },
+            "github_token": {
+              "type": "string",
+              "description": "Token for zizmor's online audits. Local backend only; defaults to $GITHUB_TOKEN."
+            },
+            "github_token_env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "Name of the environment variable that holds github_token."
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "trivy": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "vex": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "OpenVEX document(s) \u2014 path or list \u2014 to drop not_affected / fixed findings via trivy --vex.",
+              "examples": [
+                ".vex/argus.openvex.json"
+              ]
+            },
+            "ignore_file": {
+              "type": "string",
+              "description": "Trivy ignore file. Defaults to .trivyignore / .trivyignore.yaml at the scan root.",
+              "examples": [
+                ".trivyignore"
+              ]
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "trivy-iac": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "ignore_file": {
+              "type": "string",
+              "description": "Trivy ignore file. Defaults to .trivyignore / .trivyignore.yaml at the scan root.",
+              "examples": [
+                ".trivyignore"
+              ]
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "zap": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "target_url": {
+              "type": "string",
+              "description": "URL of the running app to scan."
+            },
+            "scan_type": {
+              "type": "string",
+              "enum": [
+                "baseline",
+                "full",
+                "api"
+              ],
+              "description": "Scan type"
+            },
+            "api_spec": {
+              "type": "string",
+              "description": "OpenAPI/Swagger spec URL or path (switches to API scan)."
+            },
+            "rules_file": {
+              "type": "string",
+              "description": "ZAP ignore-rules .tsv (suppress alert IDs).",
+              "examples": [
+                ".zap/rules.tsv"
+              ]
+            },
+            "max_duration_minutes": {
+              "type": "integer",
+              "description": "Stop the scan after this many minutes."
+            },
+            "cmd_options": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Passed verbatim to the ZAP command line."
+            },
+            "spider": {
+              "type": "boolean",
+              "description": "Crawl the target first. Local backend only.",
+              "default": false
+            },
+            "auth": {
+              "type": "object",
+              "properties": {
+                "context_file": {
+                  "type": "string",
+                  "description": "ZAP context file (selectors, logged-in regex)."
+                },
+                "username": {
+                  "type": "string",
+                  "description": "Username"
+                },
+                "username_env": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "description": "Name of the environment variable that holds username."
+                },
+                "password": {
+                  "type": "string",
+                  "description": "Password"
+                },
+                "password_env": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "description": "Name of the environment variable that holds password."
+                }
+              },
+              "additionalProperties": false,
+              "description": "ZAP context file and the login it substitutes for {%username%} / {%password%}."
+            },
+            "registry_username": {
+              "type": "string",
+              "description": "Registry login for app images."
+            },
+            "registry_username_env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "Name of the environment variable that holds registry_username."
+            },
+            "registry_password": {
+              "type": "string",
+              "description": "Registry password or token."
+            },
+            "registry_password_env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "Name of the environment variable that holds registry_password."
+            },
+            "healthcheck_url": {
+              "type": "string",
+              "description": "Health-check URL. Accepted but has no effect."
+            },
+            "app_image_ref": {
+              "type": "string",
+              "description": "App image. Accepted but has no effect."
+            },
+            "app_ports": {
+              "type": "string",
+              "description": "App ports. Accepted but has no effect."
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       },
-      "additionalProperties": true
+      "additionalProperties": false
     },
-    "reportingConfig": {
+    "reporting": {
       "type": "object",
-      "description": "Controls how scan results are formatted and where they are written.",
       "properties": {
         "formats": {
           "type": "array",
           "items": {
             "type": "string",
             "enum": [
-              "terminal",
+              "container_markdown",
+              "github",
+              "gitlab",
+              "json",
+              "junit",
               "markdown",
+              "openvex",
               "sarif",
-              "json"
+              "terminal"
             ]
           },
-          "description": "Output formats to generate. 'terminal' prints to stdout; others write files to output_dir.",
+          "description": "Report formats. 'terminal' prints to stdout; the others write files to output_dir.",
           "default": [
             "terminal"
           ]
         },
         "severity_threshold": {
-          "$ref": "#/definitions/severityLevel",
-          "description": "Global severity threshold. Findings at or above this level cause a non-zero exit code."
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "critical",
+                "high",
+                "medium",
+                "low",
+                "none"
+              ]
+            },
+            {
+              "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+            }
+          ],
+          "description": "Exit non-zero when a finding is at or above this severity."
         },
         "output_dir": {
           "type": "string",
-          "description": "Directory for scan result files (SARIF, JSON, Markdown reports).",
+          "description": "Output directory",
           "default": "./argus-results"
+        },
+        "keep_raw": {
+          "type": "boolean",
+          "description": "Keep each tool's raw output next to the reports.",
+          "default": false
+        },
+        "attest": {
+          "type": "boolean",
+          "description": "Write an attestation for the scan results.",
+          "default": false
         }
       },
       "additionalProperties": false
     },
-    "executionConfig": {
+    "execution": {
       "type": "object",
-      "description": "Controls how scanner tools are executed \u2014 locally, in containers, or auto-detected.",
       "properties": {
         "backend": {
           "type": "string",
@@ -173,19 +2142,19 @@
             "local",
             "docker"
           ],
-          "description": "Execution backend. 'auto' prefers containers for reproducibility with local fallback. 'local' uses installed tools. 'docker' requires containers and fails if unavailable.",
+          "description": "Where scanners run.",
           "default": "auto"
         },
         "registry": {
           "type": "string",
-          "description": "Override the default container registry for private or air-gapped environments (e.g. 'registry.internal.corp/argus'). Flat host-swap \u2014 every image gets rewritten to '<registry>/<original-path>'. For setups where each proxy cache tracks a single upstream (Harbor / Artifactory / ECR), use 'registry_map' instead."
+          "description": "Rewrite every image to <registry>/<path>."
         },
         "registry_map": {
           "type": "object",
-          "description": "Per-upstream registry mirrors. Keys are the upstream host (e.g. 'docker.io', 'ghcr.io', 'quay.io'); values are the mirror prefix to swap in. Wins over 'registry' on conflict. Unmapped upstreams fall through to 'registry' (if set) or the original reference. Recommended over 'registry' for Harbor / Artifactory / ECR proxy caches, which mirror a single upstream per project.",
           "additionalProperties": {
             "type": "string"
-          }
+          },
+          "description": "Mirror per upstream registry host (docker.io, ghcr.io). Wins over registry."
         },
         "pull_policy": {
           "type": "string",
@@ -194,28 +2163,75 @@
             "if-not-present",
             "never"
           ],
-          "description": "Container image pull policy. 'always' pulls on every run. 'if-not-present' uses cached images. 'never' requires pre-pulled images (for air-gapped environments).",
+          "description": "Pull policy",
           "default": "if-not-present"
+        },
+        "prewarm_images": {
+          "type": "boolean",
+          "description": "Pre-pull images",
+          "default": true
+        },
+        "prewarm_workers": {
+          "type": "integer",
+          "description": "Pre-pull workers",
+          "default": 4
+        },
+        "verify_image_signatures": {
+          "type": "boolean",
+          "description": "Verify scanner image signatures before running them.",
+          "default": true
         }
       },
       "additionalProperties": false
     },
-    "containersConfig": {
+    "view": {
       "type": "object",
-      "description": "Configuration for container image scanning via 'argus scan container'.",
       "properties": {
-        "discover": {
-          "type": "boolean",
-          "description": "Automatically discover Dockerfiles and build images for scanning.",
-          "default": false
+        "cve_source": {
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "nvd",
+                "cve_org",
+                "github",
+                "mitre"
+              ]
+            },
+            {
+              "pattern": "^([nN][vV][dD]|[cC][vV][eE]_[oO][rR][gG]|[gG][iI][tT][hH][uU][bB]|[mM][iI][tT][rR][eE])$"
+            }
+          ],
+          "description": "CVE link target",
+          "default": "nvd"
         },
-        "search_paths": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Directories to search for Dockerfiles when discover is enabled."
+        "open_location": {
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "ask",
+                "local",
+                "remote"
+              ]
+            },
+            {
+              "pattern": "^([aA][sS][kK]|[lL][oO][cC][aA][lL]|[rR][eE][mM][oO][tT][eE])$"
+            }
+          ],
+          "description": "Open location",
+          "default": "ask"
         },
+        "editor": {
+          "type": "string",
+          "description": "Command used to open a finding's file."
+        }
+      },
+      "additionalProperties": false
+    },
+    "containers": {
+      "type": "object",
+      "properties": {
         "images": {
           "type": "array",
           "items": {
@@ -223,99 +2239,188 @@
             "properties": {
               "image": {
                 "type": "string",
-                "description": "Image reference (e.g. 'nginx:latest', 'myapp:v1')."
-              },
-              "name": {
-                "type": "string",
-                "description": "Human-readable name for this image in reports."
+                "description": "Image reference to scan."
               },
               "dockerfile": {
                 "type": "string",
-                "description": "Path to the Dockerfile used to build this image."
+                "description": "Dockerfile to build, then scan."
+              },
+              "context": {
+                "type": "string",
+                "description": "Build context for dockerfile."
+              },
+              "name": {
+                "type": "string",
+                "description": "Tag for the built image (dockerfile entries)."
+              },
+              "cleanup": {
+                "type": "boolean",
+                "description": "Remove the image after the scan."
               }
             },
-            "required": [
-              "image"
-            ]
+            "additionalProperties": false
           },
-          "description": "Explicit list of container images to scan."
+          "description": "Images to scan. Each entry sets image or dockerfile, not both."
         },
-        "scanners": {
+        "discover": {
+          "type": "boolean",
+          "description": "Discover Dockerfiles",
+          "default": false
+        },
+        "search_paths": {
           "type": "array",
           "items": {
-            "type": "string",
-            "enum": [
-              "trivy",
-              "grype",
-              "syft"
-            ]
+            "type": "string"
           },
-          "description": "Sub-scanners to use for container analysis.",
+          "description": "Search paths",
           "default": [
-            "trivy",
-            "grype"
+            "."
           ]
+        },
+        "scanners": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "Comma-separated sub-scanners.",
+          "examples": [
+            "trivy,grype,exposure,services"
+          ]
+        },
+        "sbom": {
+          "type": "boolean",
+          "description": "Generate an SBOM for each image.",
+          "default": true
+        },
+        "cleanup": {
+          "type": "boolean",
+          "description": "Remove built images after the scan.",
+          "default": true
+        },
+        "platform": {
+          "type": "string",
+          "description": "Image platform, as os/arch[/variant].",
+          "examples": [
+            "linux/arm64"
+          ]
+        },
+        "vex": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "OpenVEX docs"
+        },
+        "trivy_ignore_file": {
+          "type": "string",
+          "description": "Trivy ignore file"
+        },
+        "grype_config_file": {
+          "type": "string",
+          "description": "Grype config"
+        },
+        "registry_auth": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "username": {
+                "type": "string"
+              },
+              "username_env": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              },
+              "password_env": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "Credentials per registry or path prefix; the longest match wins."
+        },
+        "registry_username": {
+          "type": "string",
+          "description": "Registry username"
+        },
+        "registry_username_env": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "Name of the environment variable that holds registry_username."
+        },
+        "registry_password": {
+          "type": "string",
+          "description": "Registry password"
+        },
+        "registry_password_env": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "Name of the environment variable that holds registry_password."
+        },
+        "expose_warn_ports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Warn ports"
+        },
+        "expose_ignore_ports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Ignore ports"
+        },
+        "services_warn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Warn services"
+        },
+        "services_ignore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Ignore services"
         },
         "output_dir": {
           "type": "string",
-          "description": "Output directory for container scan results.",
+          "description": "Output directory",
           "default": "./argus-results"
+        },
+        "keep_raw": {
+          "type": "boolean",
+          "description": "Older spelling of reporting.keep_raw."
+        },
+        "backend": {
+          "type": "string",
+          "description": "Recorded in the scan manifest only."
         }
       },
       "additionalProperties": false
     },
-    "dastConfig": {
+    "dast": {
       "type": "object",
-      "description": "Configuration for dynamic application security testing (DAST) via 'argus scan zap'.",
-      "properties": {
-        "targets": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "url": {
-                "type": "string",
-                "description": "URL of an already-running web application to scan."
-              },
-              "image": {
-                "type": "string",
-                "description": "Container image to start and scan (Argus handles lifecycle)."
-              },
-              "name": {
-                "type": "string",
-                "description": "Human-readable name for this target in reports."
-              },
-              "port": {
-                "type": "integer",
-                "description": "Override the exposed port when using image-based targets."
-              },
-              "env": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "description": "Environment variables to pass to the target container."
-              }
-            }
-          },
-          "description": "List of web application targets for DAST scanning."
-        },
-        "scan_type": {
-          "type": "string",
-          "enum": [
-            "baseline",
-            "full"
-          ],
-          "description": "ZAP scan type. 'baseline' is faster and suitable for CI. 'full' performs deeper analysis.",
-          "default": "baseline"
-        },
-        "startup_timeout": {
-          "type": "integer",
-          "description": "Seconds to wait for a target container to become healthy before scanning.",
-          "default": 60
-        }
-      },
-      "additionalProperties": false
+      "description": "Accepted but has no effect."
     }
-  }
+  },
+  "additionalProperties": false
 }

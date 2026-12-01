@@ -1,246 +1,99 @@
 # Docker troubleshooting
 
-`argus scan` runs each scanner inside an immutable container by default. That
-buys reproducibility — but it also means most scan failures bottom out in
-something Docker did or did not do. This page is a single-stop reference for
-the Docker-shaped pain points users hit most often: runtime detection, bind-mount
-permissions, image pulls, network proxies, cache mounts, and the way the
-engine reports execution / parse failures.
+`argus scan` runs each scanner in a pinned container image by default, so most scan failures come down to something Docker did or didn't do. Find your symptom below, then follow the link.
 
-The runtime path is implemented in
-[`argus/core/engine.py`](../../argus/core/engine.py) (`_detect_runtime`,
-`_pull_image`, `_run_in_container`). When in doubt about what the engine is
-doing, run with `--verbose` — every command, exit code, and stderr summary is
-logged at DEBUG.
+This page assumes `execution.backend: auto` (the default) or `docker`. With `backend: local` no container is launched and none of this applies; see [Configuration Reference → execution](../config-reference.md#execution-backend).
 
-> **Backend selection**: this page assumes `execution.backend: auto` (the
-> default) or `docker`. If you run with `backend: local`, the engine never
-> launches a container — none of the symptoms below apply. See
-> [Configuration Reference → execution](../config-reference.md#execution-backend)
-> for the full backend semantics.
+**First step for anything odd:** `argus scan --verbose`. It logs every `docker run` command, exit code, stderr summary and the files each scanner wrote.
 
----
+## Find your symptom
 
-## Docker not installed / not on PATH / not running
+| Symptom | Likely cause | Go to |
+|---|---|---|
+| `No container runtime available` | Docker isn't installed, on PATH or running | [No container runtime](#no-container-runtime) |
+| Argus uses `docker` when you wanted Podman | Runtime auto-detection order | [Wrong runtime picked](#wrong-runtime-picked) |
+| `Failed to pull container image` | Rate limit, auth or network on a scanner image | [Scanner image won't pull](#scanner-image-wont-pull) |
+| Trivy `unable to initialize a scan service`, or Grype `failed to catalog` on a private image | Registry credentials didn't reach the sub-scanner | [Target image auth](#target-image-fails-to-authenticate-inside-the-sub-scanner-container) |
+| `401 Unauthorized` on a private image after `docker login` (ECR and similar) | Host Docker config not visible to the sub-scanner | [Target image auth](#401-after-docker-login) |
+| A locally built image resolves to `index.docker.io` | Bare image name treated as a Docker Hub ref | [Local image resolves to Docker Hub](#local-image-resolves-to-docker-hub) |
+| Runners can't reach `ghcr.io` / `docker.io` | Air-gapped or GHES network | [Registry mirrors](#air-gapped-runners-and-registry-mirrors) |
+| Database downloads hang or time out inside the container | Proxy settings don't reach the container | [Network proxies](#network-proxies) |
+| Every run re-pulls images, or stale scanner DBs | Pull policy | [Pull policy](#pull-policy) |
+| Trivy or Grype says no DB is available | Scanner DB cache permissions | [Scanner DB cache](#scanner-db-cache) |
+| `produced no output files`, or zero findings you don't trust | Scanner didn't run | [Scanner didn't run](#scanner-didnt-run-or-produced-no-output) |
+| `produced output but parse failed`, `parse_failed` in metadata | Upstream output format changed | [Parser failed](#scanner-produced-output-but-the-parser-failed) |
+| `Permission denied: /output/...` | Host temp dir not writable by the container user | [Permission denied on /output](#permission-denied-writing-to-output) |
+| Container exits with code `127` | Entrypoint override on a scanner you maintain | [Exit code 127](#container-exits-with-code-127) |
+| `PermissionError: [WinError 5]` (Windows) | AppLocker or SRP | [AppLocker](#windows-applocker-or-srp-blocks-executables) |
+| `UnicodeDecodeError: 'charmap' codec` (Windows) | Missed UTF-8 call site | [UTF-8 errors](#windows-utf-8-decoding-errors) |
 
-**Problem.** The engine couldn't find a usable container runtime, or it found
-one but the daemon isn't running. With `backend: auto` you'll see scanners
-fall through to local execution (and fail with `not installed` if the local
-binary is missing). With `backend: docker` the run aborts with
-`Docker not available. No container runtime available.`.
+## No container runtime
 
-**How to verify.**
+With `backend: auto`, scanners fall back to local execution (and fail with `not installed` if the binary is missing). With `backend: docker`, the run stops with `Docker not available. No container runtime available.`
 
 ```bash
-docker info                  # daemon up?
-docker run --rm hello-world  # full round-trip works?
-argus scan --verbose         # check the "Using container runtime: ..." log line
+docker info                  # is the daemon up?
+docker run --rm hello-world  # does a full round trip work?
+argus scan --verbose         # look for "Using container runtime: ..."
 ```
 
-**Fix.**
+**Fix:** install Docker Desktop (macOS, Windows), Docker Engine (Linux), Podman or nerdctl, and make sure the daemon is running. On Linux, add your user to the `docker` group and log in again.
 
-- Install Docker Desktop (macOS / Windows), Docker Engine (Linux), Podman, or
-  nerdctl. The engine accepts any of them — see the next section.
-- On Linux, ensure your user is in the `docker` group, or use `sudo`. After
-  adding yourself to the group, log out and back in.
-- On macOS / Windows, start Docker Desktop and wait for the whale icon to
-  stop animating before scanning.
-- Force the local code path while you debug Docker by editing `argus.yml`:
+<details>
+<summary><strong>Scanning without Docker while you debug</strong></summary>
 
 ```yaml
 execution:
   backend: local
 ```
 
-This is fine for one-off triage but loses Argus's version pinning — the
-engine will warn about scanner-version drift unless you also pass
-`--allow-local-versions`.
+This loses Argus's version pinning: the engine warns about scanner-version drift unless you also pass `--allow-local-versions`. Fine for one-off triage, not for CI.
 
----
+</details>
 
-## Wrong runtime selected (docker vs podman vs nerdctl)
+## Wrong runtime picked
 
-**Problem.** You have multiple container CLIs on PATH and the engine picked
-the wrong one — typically because Docker is installed but the daemon is down,
-yet `docker` is still on PATH and gets selected over a working Podman.
+The engine takes `ARGUS_CONTAINER_RUNTIME` if it's set, otherwise the first of `docker`, `podman`, `nerdctl` on PATH. It never tries the next one, so a `docker` CLI with a stopped daemon wins over a working Podman.
 
-**How the engine picks.** From `ArgusEngine._detect_runtime` in
-[`argus/core/engine.py`](../../argus/core/engine.py):
-
-1. `ARGUS_CONTAINER_RUNTIME` environment variable (explicit override, must
-   resolve via `shutil.which`).
-2. Auto-detect, in order: `docker`, `podman`, `nerdctl`. First match wins.
-
-**How to verify.**
-
-```bash
-argus scan --verbose 2>&1 | grep -i "container runtime"
-# Using container runtime: docker
-```
-
-**Fix — environment override (one shot).**
-
-```bash
-ARGUS_CONTAINER_RUNTIME=podman argus scan
-```
-
-**Fix — config file.** The runtime itself is auto-detected, but you can
-disable Docker in your shell so Podman wins the fallback:
+**Fix:** set the runtime explicitly.
 
 ```bash
 export ARGUS_CONTAINER_RUNTIME=podman
+argus scan --verbose 2>&1 | grep -i "container runtime"
 ```
 
-The auto-detector never tries combinations — it commits to the first runtime
-it finds. If `docker` is on PATH but broken, set `ARGUS_CONTAINER_RUNTIME`
-explicitly rather than uninstalling Docker.
+## Scanner image won't pull
 
----
-
-## Permission denied writing to `/output` (uid mismatch)
-
-**Problem.** A scanner runs but produces no output files. Verbose logs show
-something like `Permission denied: /output/results.json` from the container,
-followed by `Scanner 'X' produced no output files` from the engine. This is
-the most common silent-failure mode on macOS.
-
-**Root cause.** Argus mounts a host tempdir at `/output` for the scanner to
-write into. Most Argus scanner images run as a non-root user (`USER argus`,
-uid 1000); the invoking host user on macOS is commonly uid 501. Python's
-`tempfile.TemporaryDirectory` creates the host dir with mode `0o700`, which
-the container's uid 1000 process can't write into.
-
-**Fix.** Already shipped — see commit `3e7dc78` and
-`ArgusEngine._run_in_container` in [`argus/core/engine.py`](../../argus/core/engine.py)
-(search for `os.chmod(output_dir, 0o777)`). On Linux and macOS the engine
-chmods the host tempdir before launching the container. On Windows the
-chmod is skipped because NTFS doesn't honor POSIX bits and Docker Desktop
-maps uids differently — calling `chmod 0o777` there is at best a no-op.
-
-**How to verify the fix is in effect.**
+A scanner stops with `Failed to pull container image: <image>`. Reproduce it outside Argus first:
 
 ```bash
-argus version            # should be the release containing 3e7dc78 (>= 0.7.x)
-argus scan --verbose 2>&1 | grep -i "no output files"
+docker pull <image>
 ```
 
-If you still see permission-denied output after upgrading, check that
-`$TMPDIR` (macOS / Linux) points at a directory where Docker Desktop's File
-Sharing settings allow bind mounts. On macOS, that's typically `/private/tmp`,
-`/tmp`, `/Users/...` — the defaults. If you've redirected `$TMPDIR` to a
-custom path, add it to **Docker Desktop → Settings → Resources → File Sharing**.
+- **Docker Hub rate limit** (`toomanyrequests`): `docker login docker.io`. Authenticated pulls get a higher limit than anonymous ones.
+- **Private registry for the scanner images:** run `docker login <registry>` on the host before `argus scan`. In a composite action, pass `registry_username` and `registry_password` inputs from secrets.
+- **No route to the registry:** see [Registry mirrors](#air-gapped-runners-and-registry-mirrors).
 
-For details on why `0o777` is safe in this specific context (host-only
-tempdir, random name, removed at end of with-block, no secrets), read the
-inline comment in `_run_in_container` directly.
+## Target image fails to authenticate inside the sub-scanner container
 
----
+This is about the image *you* are scanning, not the scanner images. Trivy, Grype and Syft run in their own containers and need the target registry's credentials there.
 
-## Container exits with code 127 (executable not found)
+- Trivy: `FATAL Fatal error run error: image scan error: scan error: unable to initialize a scan service` (it doesn't distinguish auth from other init failures).
+- Grype: `failed to catalog: errors occurred attempting to resolve '<ref>': - docker: docker not available ... - podman: podman not available ...`
 
-**Problem.** A scanner's container starts and immediately exits with
-return code 127. No findings, no output files, no useful stderr. Most often
-seen with `osv-scanner`.
-
-**Root cause.** Docker's `--entrypoint` override does **not** consult the
-image's `$PATH` when given a bare binary name. Some scanner images declare an
-absolute entrypoint (e.g. `ghcr.io/google/osv-scanner` uses
-`ENTRYPOINT ["/osv-scanner"]`) and require the absolute path on the override.
-A bare `osv-scanner` resolves nowhere and exits 127.
-
-**How to verify.** Inspect the image's actual entrypoint:
-
-```bash
-docker image inspect ghcr.io/google/osv-scanner \
-  --format '{{json .Config.Entrypoint}}'
-# ["/osv-scanner"]
-```
-
-**Fix.** This is fixed for OSV in PR #125 — the scanner class declares
-`container_entrypoint = "/osv-scanner"` and the engine strips `argv[0]` for
-ENTRYPOINT-based images. See
-[`argus/scanners/osv.py`](../../argus/scanners/osv.py).
-
-If you hit `exit 127` on a different scanner you're maintaining, follow the
-same pattern: set `container_entrypoint` on the scanner class to the absolute
-path read from `Config.Entrypoint`. The full failure pattern is documented
-in [`.ai/errors.yaml`](../../.ai/errors.yaml) under
-`category: scanner-execution` / `pattern: "exit 127|exec.*not found"`.
-
----
-
-## Image pull failures: registry auth, rate limits, air-gapped GHES
-
-**Problem.** A scanner aborts with `Failed to pull container image: <image>`
-during the first phase of `_run_in_container`. The cause is one of: Docker
-Hub rate limits (`toomanyrequests`), missing credentials for a private
-registry, or an air-gapped environment where the registry is simply
-unreachable.
-
-**How to verify.**
-
-```bash
-argus scan --verbose 2>&1 | grep -i "Pulling container image\|Failed to pull"
-docker pull <image>          # reproduce the pull outside argus
-```
-
-**Fix — Docker Hub rate limits.** Authenticate. Anonymous pulls cap at
-100 / 6h per IP; authenticated pulls at 200 / 6h.
-
-```bash
-docker login docker.io -u <user>
-```
-
-**Fix — private registry.** For composite-action workflows, pass credentials
-to the action:
-
-```yaml
-with:
-  registry_username: ${{ secrets.REGISTRY_USER }}
-  registry_password: ${{ secrets.REGISTRY_TOKEN }}
-```
-
-For SDK / CLI runs, log in to the registry on the host before invoking
-`argus scan`:
-
-```bash
-echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
-argus scan
-```
-
-`.ai/errors.yaml → "registry.*authentication.*failed"` covers the registry
-auth case end-to-end.
-
-**Fix — target image fails to authenticate inside the sub-scanner container.**
-Different failure mode from the scanner-image pull above: this is when Trivy,
-Grype, or Syft (running inside their own container) can't reach the target
-image's registry because credentials never made it into the sub-scanner's
-process. Symptoms:
-
-- Trivy: `FATAL Fatal error  run error: image scan error: scan error: unable
-  to initialize a scan service` (terse, doesn't distinguish auth from other
-  init failures).
-- Grype: `failed to catalog: errors occurred attempting to resolve '<ref>':
-  - docker: docker not available ... - podman: podman not available ...`
-  (Grype tries local-daemon sources from inside the container; if no
-  `registry:` prefix is supplied on the ref, the registry source isn't
-  attempted and the auth env vars never get used).
-
-Argus forwards resolved credentials as the sub-scanner's native env vars
-(`TRIVY_USERNAME/PASSWORD`, `GRYPE_REGISTRY_AUTH_USERNAME/PASSWORD`,
-`SYFT_REGISTRY_AUTH_USERNAME/PASSWORD`) via `-e` flags on `docker run` for
-the container backend and via `env=` for the local-binary backend. Configure
-them under `containers:` in argus.yml:
+**Fix:** name the credential env vars under `containers:` in `argus.yml`. Argus forwards them to each sub-scanner as its native variables (`TRIVY_USERNAME`/`TRIVY_PASSWORD`, `GRYPE_REGISTRY_AUTH_USERNAME`/`_PASSWORD`, `SYFT_REGISTRY_AUTH_USERNAME`/`_PASSWORD`).
 
 ```yaml
 containers:
-  # Single-default shortcut — all images use the same creds.
+  # One set of credentials for every image
   registry_username_env: REGISTRY_USER
   registry_password_env: REGISTRY_TOKEN
 ```
 
-For multi-registry setups, use the `registry_auth` map (longest-prefix
-matching):
+<details>
+<summary><strong>Several registries (<code>registry_auth</code>)</strong></summary>
+
+`registry_auth` maps registry prefixes to credentials; the longest matching prefix wins.
 
 ```yaml
 containers:
@@ -253,97 +106,60 @@ containers:
       password_env: REGISTRY_RESTRICTED_TOKEN
 ```
 
-If a `registry_auth` entry matches but the referenced env var is unset,
-Argus logs a `WARNING` naming the missing variable and refuses to fall
-back to a broader entry's creds (no silent privilege broadening). Run
-with `--verbose` to see the redacted `docker run` invocation argus
-constructs — confirms which env vars were forwarded.
+If an entry matches but its env var is unset, Argus logs a `WARNING` naming the variable and does **not** fall back to a broader entry's credentials. `--verbose` shows the redacted `docker run` command, so you can confirm which variables were forwarded.
 
-**Fix — private image 401s when you authenticated with `docker login`
-(e.g. AWS ECR).** If you don't pass `registry_username` / `registry_auth`
-to Argus but instead authenticate the host the usual CI way:
+</details>
 
-```bash
-aws ecr get-login-password --region us-east-1 \
-  | docker login --username AWS --password-stdin <acct>.dkr.ecr.us-east-1.amazonaws.com
-```
+### 401 after docker login
 
-…those credentials live in the host `~/.docker/config.json`, which a
-sub-scanner running on the Docker-fallback path (no trivy/grype binary on
-the runner) cannot see — so the pull falls back to anonymous and the
-registry returns `401 Unauthorized`. Argus bridges this automatically:
-it stages a sanitized copy of the host Docker config (inline `auths`
-only — `credsStore` / `credHelpers` are dropped because the helper
-binary they name isn't present inside the scanner image) and mounts it
-read-only into the sub-scanner container with `DOCKER_CONFIG` pointed at
-the mount. No argus.yml change is required; a prior `docker login` is
-enough. Two equivalent alternatives: install trivy + grype as local
-binaries on the runner (local binaries read `~/.docker/config.json`
-directly), or configure `registry_auth` so creds are forwarded as `-e`
-env vars regardless of `docker login`.
+If you authenticated the host the usual CI way (for example `aws ecr get-login-password | docker login ...`) and didn't configure credentials in Argus, it still works: Argus copies the inline `auths` from your host Docker config into a read-only mount for the sub-scanner and points `DOCKER_CONFIG` at it. `credsStore` and `credHelpers` entries are dropped, because the helper binaries they name aren't in the scanner images.
 
-Bisect before blaming argus: `docker pull <ref>` outside argus with the
-same creds proves whether your account has access. If `docker pull`
-fails too, the issue is creds or registry permissions, not the scan
-plumbing.
+If you still get `401 Unauthorized`:
 
-**Fix — locally-built image scanned by reference resolves to Docker Hub.**
-A different shape again: you built the image in one CI step (e.g.
-`docker build -t hardening-test-opa:scan-<sha> .`) and scan it by ref in a
-later step with `argus scan container --image hardening-test-opa:scan-<sha>`.
-The image is never pushed anywhere, yet Grype tries to resolve it against
-Docker Hub:
+1. Run `docker pull <ref>` with the same credentials. If that fails too, the problem is the account's access, not the scan.
+2. If your login uses a credential helper only, configure `registry_auth` instead, or install trivy and grype on the runner (local binaries read `~/.docker/config.json` directly).
 
-```
-failed to catalog: errors occurred attempting to resolve 'hardening-test-opa:scan-<sha>':
-  - oci-registry: ... GET https://index.docker.io/v2/library/hardening-test-opa/manifests/scan-<sha>: UNAUTHORIZED: authentication required
-```
+## Local image resolves to Docker Hub
 
-The scan then reports `0 findings` but exits non-zero
-(`1 scanner failure(s) — results are incomplete`, exit 2). Root cause: the
-target has no `dockerfile:` (Argus didn't build it), so it used to be
-classified as *remote* and the runners fell through to the `registry:`
-source — which defaults a bare name to `docker.io/library/<name>`.
+You built an image in one step (`docker build -t myapp:scan-<sha> .`) and scan it by name in a later one, and Grype fails with `GET https://index.docker.io/v2/library/myapp/manifests/...: UNAUTHORIZED`. The scan reports `0 findings` and exits 2 (`1 scanner failure(s) — results are incomplete`).
 
-Argus now also probes the local Docker daemon (`docker image inspect`) for
-ref-only targets; if the image is already present, it scans via the
-`docker:` daemon source instead. **No config change is needed** — just make
-sure the image is built (present in the daemon) before the scan step runs.
-This is the SDK/CLI counterpart to the daemon-vs-registry source selection,
-and applies to Trivy (`--image-src remote` is dropped) and Syft as well.
+**Fix:** make sure the image is in the local Docker daemon before the scan step. Argus checks the daemon (`docker image inspect`) for ref-only targets and scans the local copy when it's there; this applies to Trivy, Grype and Syft. Older releases didn't, so upgrade if you still see it.
 
-One consequence worth knowing: if you pass a *fully-qualified registry ref*
-(e.g. `ghcr.io/org/app:1.0`) that also happens to be cached locally, Argus
-scans the **local copy**, not the current registry manifest — so a stale
-local image would be scanned instead of what the registry serves today.
-Argus logs an `INFO` line naming the image when this happens (`… found in
-the local Docker daemon; scanning the local copy …`); run with `--verbose`
-to see it. If you specifically want the registry version, remove the local
-copy first (`docker rmi <ref>`) so the probe misses and the `registry:`
-source is used.
+<details>
+<summary><strong>Side effect: a cached registry image is scanned locally</strong></summary>
 
-**Fix — air-gapped GHES (mirror images).** Pre-pull every Argus scanner
-image on a machine with internet, push them to your internal registry, and
-point Argus at the mirror via `execution.registry`:
+If you pass a fully qualified ref (`ghcr.io/org/app:1.0`) that's also cached locally, Argus scans the **local copy**, not what the registry serves today. It logs an `INFO` line saying so (`… found in the local Docker daemon; scanning the local copy …`). To scan the registry version, remove the local copy first with `docker rmi <ref>`.
 
-```yaml
-execution:
-  registry: registry.internal.corp/argus
-  pull_policy: if-not-present
-```
+</details>
 
-The mirror path is implemented in `_resolve_image` (same file). Argus
-preserves the original `<repo>/<image>:<tag>` shape, just swaps the registry
-host. See **GHES with private container registry** below for the full mirror
-playbook.
+## Air-gapped runners and registry mirrors
 
-**Fix — Harbor / Artifactory / ECR (per-upstream proxy caches).** The flat
-`execution.registry` setting assumes one mirror that proxies *every* upstream
-Argus uses. Proxy-cache projects on Harbor / Artifactory / ECR mirror a
-**single** upstream registry per project — so a `dockerhub-cache` project
-catches Argus's 9 Docker Hub images but can't serve the 7 GHCR ones (or
-vice versa). Use `execution.registry_map` to point each upstream at its
-corresponding mirror:
+When runners can't reach `ghcr.io` or `docker.io` (air-gapped networks, GitHub Enterprise Server), mirror the scanner images into a registry they can reach and point Argus at it.
+
+1. **Mirror the images.** The pinned list is in [`argus/containers.py`](../../argus/containers.py). From a machine with internet access, pull each one, retag it under your registry and push it. Keep the `@sha256:` digests so a re-pushed upstream tag can't change your results.
+
+   ```bash
+   docker pull ghcr.io/aquasecurity/trivy:<tag>
+   docker tag  ghcr.io/aquasecurity/trivy:<tag> registry.internal.corp/argus/aquasecurity/trivy:<tag>
+   docker push registry.internal.corp/argus/aquasecurity/trivy:<tag>
+   ```
+
+2. **Point Argus at the mirror.** Argus swaps the registry host and keeps the rest of the image path.
+
+   ```yaml
+   execution:
+     registry: registry.internal.corp/argus
+     pull_policy: if-not-present     # or never, if every image is pre-staged
+   ```
+
+3. **Log in, if the mirror is private:** `docker login registry.internal.corp` before `argus scan`, or the `registry_username` / `registry_password` inputs in a composite action. Never put credentials in the config file.
+
+4. **Optional:** bake the images into the runner image so ephemeral runners don't pull every job.
+
+<details>
+<summary><strong>One mirror per upstream (Harbor, Artifactory, ECR proxy caches)</strong></summary>
+
+Proxy-cache projects usually mirror a **single** upstream registry each, so one `execution.registry` can't serve both the Docker Hub and the GHCR images. Map each upstream to its mirror with `execution.registry_map`:
 
 ```yaml
 execution:
@@ -353,412 +169,132 @@ execution:
   pull_policy: if-not-present
 ```
 
-Resolution rules:
+- The upstream host is the first path segment when it contains `.` or `:` (or is `localhost`); otherwise the image is treated as a bare `docker.io` name.
+- The path under the mirror keeps the upstream path verbatim (`ghcr.io/google/osv-scanner:tag` → `<ghcr-mirror>/google/osv-scanner:tag`), which is how Harbor proxy caches lay out content.
+- Unmapped upstreams fall through to `execution.registry` (if set), then to the original reference.
+- The `@sha256:` digest pin travels with the rewritten reference, so pulls are still verified.
 
-- The upstream host is the first slash-segment when it contains a `.` /
-  `:` (or equals `localhost`); otherwise the reference is treated as
-  bare-name `docker.io`.
-- The path under the mirror host preserves the upstream path verbatim
-  (e.g. `ghcr.io/google/osv-scanner:tag` → `<ghcr-mirror>/google/osv-scanner:tag`),
-  matching how Harbor proxy-caches lay out replicated content.
-- A partial map leaves unmapped upstreams alone — they fall through to
-  the legacy `execution.registry` setting (if set), then to the
-  original reference unchanged.
-- The `@sha256:` digest pin travels with the rewritten reference, so
-  content-addressable pull verification still gates the bytes.
+</details>
 
----
+## Network proxies
 
-## Network proxies inside the container
-
-**Problem.** The host can reach the internet through an HTTPS proxy, but
-scanners that fetch databases at runtime (e.g. Trivy hitting its
-vulnerability database, OSV-scanner hitting `osv.dev`) hang or time out
-inside the container.
-
-**Root cause.** `docker run` does not propagate `HTTP_PROXY` / `HTTPS_PROXY`
-/ `NO_PROXY` from the host into the container automatically. Argus likewise
-does not (by design — proxy semantics are environment-specific and
-auto-injecting them is a footgun).
-
-**How to verify.**
+Scanners that fetch databases at runtime (Trivy's DB, osv-scanner hitting `osv.dev`) hang or time out because `docker run` doesn't pass the host's `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` into the container, and Argus deliberately doesn't add them either.
 
 ```bash
-docker run --rm alpine sh -c 'env | grep -i proxy'
-# (empty) → confirms host proxy isn't reaching the container
+docker run --rm alpine sh -c 'env | grep -i proxy'   # empty means the container gets no proxy
 ```
 
-**Fix — Docker Desktop.** Configure proxies in **Docker Desktop → Settings →
-Resources → Proxies**. Docker Desktop injects the variables into every
-container automatically.
+**Fix:** configure the proxy at the Docker level so every container gets it.
 
-**Fix — Docker Engine on Linux.** Configure the proxy in the daemon and
-restart it:
+- **Docker Desktop:** Settings → Resources → Proxies.
+- **Docker Engine on Linux:** see below.
 
-```bash
+<details>
+<summary><strong>Docker Engine (systemd) proxy configuration</strong></summary>
+
+```ini
 # /etc/systemd/system/docker.service.d/http-proxy.conf
 [Service]
 Environment="HTTP_PROXY=http://proxy.corp:3128"
 Environment="HTTPS_PROXY=http://proxy.corp:3128"
 Environment="NO_PROXY=localhost,127.0.0.1,.corp"
+```
 
+```bash
 sudo systemctl daemon-reload && sudo systemctl restart docker
 ```
 
-The systemd-level config affects `docker pull`. To inject proxies into the
-*scanner process* itself, set them in the user environment that runs Argus:
+The daemon setting covers `docker pull`. For the proxy to reach processes *inside* containers on Docker Engine, also set `proxies` in the Docker client config (`~/.docker/config.json`) of the user running Argus.
+
+</details>
+
+## Pull policy
+
+`execution.pull_policy` in `argus.yml` decides when scanner images are pulled. The default is `if-not-present`.
+
+| Policy | Behaviour | Use when |
+|---|---|---|
+| `always` | Pull on every run | Local runs where you want the newest images |
+| `if-not-present` | Pull only if the image isn't cached (default) | CI and day-to-day use |
+| `never` | Never pull; fail if the image isn't cached | Air-gapped runners with pre-staged images |
+
+Ephemeral CI runners start with an empty image cache, so `if-not-present` still pulls once per job there. Bake the images into the runner image, or use a self-hosted runner with a persistent disk, to avoid that.
+
+## Scanner DB cache
+
+Trivy, Grype, Checkov and OpenGrep keep databases or rule caches that are expensive to download. Argus mounts a host directory into each container so they persist: `$TMPDIR/argus-cache/<scanner>` by default, or `$ARGUS_CACHE_DIR/<scanner>` if you set it. If that directory has the wrong owner or permissions, the scanner can't use it.
 
 ```bash
-export HTTPS_PROXY=http://proxy.corp:3128
-export NO_PROXY=localhost,127.0.0.1,.corp
-argus scan
+argus cache info      # location and size per scanner
+argus cache clean     # remove every cached DB; Argus recreates them on the next run
+argus scan --no-cache # skip the cache mount for one run
 ```
 
-Argus does not currently re-emit these as `-e HTTPS_PROXY=...` flags on
-`docker run`. If your scanners need in-container proxy access, configure it
-at the daemon level (Docker Desktop / systemd) so it applies image-wide.
+`--no-cache` downloads the DB inside the container and throws it away afterwards: slower, but it sidesteps a broken cache. For a cache that survives reboots, `export ARGUS_CACHE_DIR=~/.argus/cache`.
 
----
+## Scanner didn't run or produced no output
 
-## Pull-policy gotchas (`always` / `if-not-present` / `never`)
+Scanners finish with `produced no output files`, and the run shows zero findings, so you can't tell clean code from a pipeline that didn't run. The terminal reporter says `Status: PASS (degraded — N did not run, M unparsable)` when this happens.
 
-**Problem.** A CI run pulls a fresh scanner image every time and burns
-minutes; or a dev's local cache goes stale and they get last week's CVE
-database; or an air-gapped runner errors out trying to reach a registry it
-can't see.
+Each scanner's `metadata` in `argus-results.json` shows which case you're in:
 
-**How to verify.**
+- `execution_failed: true`: the scanner didn't run, or ran and wrote nothing. `execution_failure_reason` has the exit code and a clipped stderr.
+- `parse_failed: true`: it wrote output that Argus couldn't parse; see [the next section](#scanner-produced-output-but-the-parser-failed).
+- Neither: it ran cleanly.
 
 ```bash
-argus scan --verbose 2>&1 | grep -i "Pull policy\|Pulled\|skipping pull"
+argus scan --verbose
+jq '.results[] | select(.metadata.execution_failed == true)' ./argus-results/argus-results.json
 ```
 
-**Fix.** Three policies, configured under `execution.pull_policy` in
-`argus.yml` (default: `if-not-present`). Implementation:
-`ArgusEngine._pull_image` in [`argus/core/engine.py`](../../argus/core/engine.py).
-
-| Policy           | Behavior                                                      | Use when                                                |
-| ---------------- | ------------------------------------------------------------- | ------------------------------------------------------- |
-| `always`         | Pull on every run, no local-cache check                       | Local dev where you want bleeding-edge CVE DBs          |
-| `if-not-present` | Pull only if the image isn't cached locally (default)         | CI, day-to-day dev — best speed/freshness tradeoff      |
-| `never`          | Never pull; fail if the image isn't already cached            | Air-gapped runners, bandwidth-constrained environments  |
-
-Recommended pairings:
-
-```yaml
-# CI — predictable speed, ephemeral runners pull once per workflow
-execution:
-  pull_policy: if-not-present
-
-# Air-gapped — registry is unreachable, all images pre-staged
-execution:
-  pull_policy: never
-  registry: registry.internal.corp/argus
-
-# Local dev — always grab the latest scanner DBs before a manual run
-execution:
-  pull_policy: always
-```
-
-GitHub Actions caches Docker images per-runner — `if-not-present` on an
-ephemeral runner still pulls every job. To avoid that cost, pair Argus with
-the `actions/cache` action keyed off `~/.docker` or use a self-hosted
-runner with persistent disk.
-
----
-
-## Cache mount permission issues for scanner DBs (Trivy, Grype)
-
-**Problem.** Trivy and Grype each maintain a vulnerability database (~100MB
-each) that's expensive to download every run. Argus mounts a host-side cache
-into the container so the DB persists across scans — but if the host cache
-directory is owned by the wrong uid or has restrictive permissions, the
-scanner can't read or write it and falls back to "no DB available".
-
-**How the cache works.** From `argus/containers.py::get_cache_mount`:
-
-| Scanner | Container path        | Default host path                     |
-| ------- | --------------------- | ------------------------------------- |
-| Trivy   | `/root/.cache/trivy`  | `$TMPDIR/argus-cache/trivy`           |
-| Grype   | `/root/.cache/grype`  | `$TMPDIR/argus-cache/grype`           |
-
-The mount is added unconditionally unless you pass `--no-cache`.
-
-**How to verify.**
-
-```bash
-argus scan --verbose 2>&1 | grep -i "DB cache mount"
-ls -la "$TMPDIR/argus-cache/"
-```
-
-**Fix — wrong owner.** Wipe the cache and let Argus recreate it on next run:
-
-```bash
-rm -rf "$TMPDIR/argus-cache"
-argus scan
-```
-
-**Fix — bypass cache entirely.** When the cache directory is wedged and you
-just want a clean run:
-
-```bash
-argus scan --no-cache
-```
-
-`--no-cache` skips the `-v <host>:<container>` mount altogether — the scanner
-downloads its DB into the ephemeral container layer and discards it on
-exit. Slower per-run, but always-correct. Useful in CI where the runner is
-ephemeral anyway and the cache provides no value.
-
----
-
-## "All containers fail with no output produced"
-
-**Problem.** Every scanner finishes with `produced no output files` warnings
-and the dashboard shows zero findings — but you can't tell whether the code
-is genuinely clean or the whole pipeline silently failed.
-
-**How the engine handles this.** Three states, all visible in
-`argus-results.json` under each scanner's `metadata`:
-
-- `metadata['execution_failed'] = True` — the scanner couldn't run, or ran
-  but produced no output. `metadata['execution_failure_reason']` carries a
-  clipped stderr summary and the exit code.
-- `metadata['parse_failed'] = True` — the scanner ran and wrote a file, but
-  Argus couldn't parse it. See the next section.
-- *Neither set* — the scanner ran clean.
-
-The terminal reporter labels the run `Status: PASS (degraded — N did not
-run, M unparsable)` whenever any result has `execution_failed` or
-`parse_failed`, so the warning row above the status is consistent with the
-verdict below it.
-
-**How to verify.**
-
-```bash
-argus scan --verbose                       # full DEBUG firehose, every docker invocation logged
-jq '.results[] | select(.metadata.execution_failed == true)' \
-   ./argus-results/argus-results.json
-```
-
-`--verbose` is the right starting point for any "scan looks weird" report —
-it logs every `docker run` command, exit code, stderr (capped at 800 bytes),
-and the list of output files the scanner wrote.
-
-**Fix — exit non-zero on scanner failures in CI.** The default exit code
-reflects only severity-threshold compliance, which a zero-finding run always
-satisfies. To turn execution / parse failures into a CI hard-fail, add
-`--fail-on-scanner-error`:
+**Make CI fail on it:** by default the exit code reflects only the severity threshold, which a zero-finding run always passes. Add `--fail-on-scanner-error` to treat `execution_failed` and `parse_failed` as failures.
 
 ```bash
 argus scan --fail-on-scanner-error
 ```
 
-Implementation: search for `fail_on_scanner_error` in
-[`argus/cli.py`](../../argus/cli.py). The flag treats both `execution_failed`
-and `parse_failed` as hard failures.
+## Scanner produced output but the parser failed
 
-The `execution_failed` / `parse_failed` design is documented in
-[`.ai/errors.yaml`](../../.ai/errors.yaml) under
-`category: scanner-execution` (patterns "scanner produced no output|execution_failed"
-and "0 findings.*known to be vulnerable|JSONDecodeError.*results.json").
-
----
-
-## "Scanner produced output but parser failed"
-
-**Problem.** A scanner exits cleanly and writes `results.json`, but Argus
-warns `Scanner 'X' produced output but parse failed: ...` and the run shows
-zero findings for that scanner. Most common cause: an upstream tool revved
-its output schema (osv-scanner v1 → v2 is the canonical example), or the
-scanner truncated output mid-write, or it interleaved text banners with
-JSON.
-
-**How the engine handles this.** PR #125 introduced a third state distinct
-from "execution failed" and "ran clean":
-`metadata['parse_failed'] = True` plus `metadata['parse_failure_reason']`
-(the exception type and a 200-character clip of the output head). The
-parser bug doesn't crash the rest of the scan — other scanners' results are
-still useful — but the affected scanner is loudly surfaced.
-
-Engine implementation: `try/except` around `scanner.parse_results` in
-`_run_in_container` ([`argus/core/engine.py`](../../argus/core/engine.py)).
-The same wrapping happens on the local-execution path in
-`scanner_template.run_subprocess_scan`.
-
-**How to verify.**
+Argus warns `Scanner 'X' produced output but parse failed: ...` and shows zero findings for that scanner; the other scanners' results are unaffected. The usual cause is an upstream tool changing its output format (osv-scanner v1 → v2 is the classic case), or output that was truncated or mixed with text banners.
 
 ```bash
-argus scan --verbose
-jq '.results[] | select(.metadata.parse_failed == true)
-                | {scanner, reason: .metadata.parse_failure_reason}' \
+jq '.results[] | select(.metadata.parse_failed == true) | {scanner, reason: .metadata.parse_failure_reason}' \
    ./argus-results/argus-results.json
 ```
 
-Also inspect the raw scanner output that Argus preserved (assuming
-`reporting.keep_raw: true`, the default):
+`parse_failure_reason` has the exception type and the first 200 characters of the output. To see the full raw output, rerun with `--keep-raw` (or `reporting.keep_raw: true`; it's off by default because raw scanner output can contain secrets) and look in `./argus-results/raw/<scanner>/`.
+
+**Fix:** upgrade Argus to a release that handles the new format, or stay on the pinned container images (the default with `backend: auto`), which match what Argus parses. If you think Argus should handle the output, open an issue with a snippet from `raw/`.
+
+## Permission denied writing to `/output`
+
+The container logs `Permission denied: /output/results.json` and the engine reports `Scanner 'X' produced no output files`. Most scanner images run as a non-root user (uid 1000) while the host temp dir Argus mounts at `/output` belongs to you (often uid 501 on macOS) with mode `0700`.
+
+Current releases open up that temp dir before starting the container on Linux and macOS (`_run_in_container` in [`argus/core/engine.py`](../../argus/core/engine.py) explains why that's safe). If you still see the error:
+
+- upgrade Argus, and
+- if you've pointed `$TMPDIR` somewhere unusual on macOS, add that path under Docker Desktop → Settings → Resources → File Sharing.
+
+## Container exits with code 127
+
+The container starts and exits immediately with code 127 and no output. This affects scanners you write, not the built-in ones.
+
+Docker's `--entrypoint` override doesn't search the image's `$PATH`. Images that declare an absolute entrypoint (osv-scanner uses `ENTRYPOINT ["/osv-scanner"]`) need that absolute path.
 
 ```bash
-ls ./argus-results/raw/<scanner-name>/
-cat ./argus-results/raw/<scanner-name>/results.json | head -40
+docker image inspect <image> --format '{{json .Config.Entrypoint}}'
 ```
 
-**Fix.** Most parse failures are upstream-schema drifts — either upgrade
-Argus to a release that handles the new schema, or pin the scanner's tool
-version via the container image (the default for `backend: auto`). If you
-hit a schema you believe Argus should handle, file an issue with the raw
-output snippet from the `raw/` directory.
+**Fix:** set `container_entrypoint` on your scanner class to the absolute path from `Config.Entrypoint`, as [`argus/scanners/osv.py`](../../argus/scanners/osv.py) does. [`.ai/errors.yaml`](../../.ai/errors.yaml) has the pattern under `exit 127|exec.*not found`.
 
-`--fail-on-scanner-error` fires on `parse_failed` too, so a CI pipeline
-that's strict about scan integrity stays strict.
+## Windows: AppLocker or SRP blocks executables
 
----
+A pip-installed tool such as yamllint fails with `PermissionError: [WinError 5] Access is denied`, while `python -m yamllint --version` works. AppLocker or Software Restriction Policy blocks executables in user AppData paths, where pip and virtualenvs put scripts; the Python interpreter itself is allowed.
 
-## Windows: AppLocker / SRP blocking executables
+Argus's yamllint linter already retries through `python -m` on Windows. If you're writing your own linter and hit this, copy `_run_with_windows_fallback` from [`argus/linters/yamllint.py`](../../argus/linters/yamllint.py).
 
-**Problem.** On Windows, yamllint (or any pip-installed scanner script)
-launches with `PermissionError: [WinError 5] Access is denied`. The same
-pip install works fine on Linux/macOS.
+## Windows: UTF-8 decoding errors
 
-**Root cause.** Windows AppLocker or Software Restriction Policy blocks
-executable launches from user AppData paths — exactly where `pip --user`
-and virtualenv install scripts. The Python interpreter itself is
-whitelisted, so loading the same package via `python -m yamllint` works on
-the same machine.
+A scan stops with `UnicodeDecodeError: 'charmap' codec can't decode byte ...`. Scanner output is UTF-8, but Python on Windows decodes with cp1252 unless told otherwise.
 
-**How to verify.**
-
-```cmd
-where yamllint
-yamllint --version
-:: PermissionError: [WinError 5] Access is denied
-
-python -m yamllint --version
-:: 1.35.1   <- whitelisted via the interpreter
-```
-
-**Fix.** Already shipped — see commit `4760c1d` and
-[`argus/linters/yamllint.py`](../../argus/linters/yamllint.py)
-(`_run_with_windows_fallback`). On `sys.platform == 'win32'`, a
-`PermissionError` / `OSError` triggers a retry with
-`[sys.executable, '-m', 'yamllint'] + cmd[1:]`. `FileNotFoundError` still
-propagates so "yamllint not installed" renders cleanly. Linux/macOS bypass
-the fallback — there, a `PermissionError` is a real bug, not a policy case.
-
-If you're packaging your own linter scanner and hit AppLocker, copy that
-helper. The pattern is documented in
-[`.ai/errors.yaml`](../../.ai/errors.yaml) under
-`category: scanner-execution` / `pattern: PermissionError.*WinError 5`.
-
----
-
-## Windows: UTF-8 encoding errors
-
-**Problem.** Scans abort with `UnicodeDecodeError: 'charmap' codec can't
-decode byte 0x8f` mid-run on Windows. Either the docker stdout/stderr
-decode fails, or `Path.read_text()` against a scanner output file fails
-when the file contains a non-ASCII byte (CVE descriptions, accented file
-paths, scanner banners).
-
-**Root cause.** Docker container output (and most CLI tool output) is
-UTF-8. `subprocess.run(text=True)` and `Path.read_text()` fall back to
-the platform default encoding when `encoding=` is omitted — that's
-cp1252 on Windows.
-
-**Fix.** Already shipped — see commit `4760c1d`. Every relevant call site
-now passes `encoding='utf-8', errors='replace'`:
-
-- `_run_in_container` subprocess (engine docker invocation)
-- `scanner_template.run_subprocess_scan` (local execution path)
-- All `argus/scanners/*.py` `parse_results` reads
-- yamllint subprocess + Windows fallback
-
-`errors='replace'` is preferred over `'strict'`: a security tool showing
-`�` is better than crashing on otherwise-usable output. See
-[`.ai/errors.yaml`](../../.ai/errors.yaml) under
-`pattern: "UnicodeDecodeError.*charmap codec.*can't decode byte"` for the
-full design rationale.
-
-If you're upgrading from a pre-`4760c1d` release and you still see this
-trace on Windows, you've found a missed call site — file an issue with
-the scanner name and the line of the traceback in `argus/`.
-
----
-
-## GHES with private container registry
-
-**Problem.** Your runners can't reach `ghcr.io` / `docker.io`, so every
-scan dies on `Failed to pull container image`. You have an internal mirror
-registry, but Argus is pinned to upstream image references.
-
-**Fix.** Two steps: mirror the images, then point Argus at the mirror.
-
-**Step 1 — mirror the images.** From a machine with internet access, pull
-every image Argus uses, retag, and push to your internal registry. The
-canonical list is generated by `argus list --images` (or read from
-[`argus/containers.py`](../../argus/containers.py)). For each image:
-
-```bash
-docker pull ghcr.io/aquasecurity/trivy:0.50.0
-docker tag  ghcr.io/aquasecurity/trivy:0.50.0 \
-            registry.internal.corp/argus/aquasecurity/trivy:0.50.0
-docker push registry.internal.corp/argus/aquasecurity/trivy:0.50.0
-```
-
-Pin to `@sha256:...` digests for production mirrors so a re-pushed upstream
-tag can't drift your scan results. Renovate / Dependabot can update digest
-pins automatically.
-
-**Step 2 — point Argus at the mirror.**
-
-```yaml
-execution:
-  registry: registry.internal.corp/argus
-  pull_policy: if-not-present
-```
-
-The `registry` knob is consumed by `_resolve_image` in
-[`argus/core/engine.py`](../../argus/core/engine.py): Argus replaces the
-upstream registry host with yours and preserves the rest of the image path
-(`<repo>/<image>:<tag>`).
-
-**Step 3 — authenticate (if the mirror is private).**
-
-```bash
-echo "$REGISTRY_TOKEN" | docker login registry.internal.corp \
-  -u "$REGISTRY_USER" --password-stdin
-argus scan
-```
-
-For composite actions, pass `registry_username` / `registry_password` as
-inputs (see the
-[Image pull failures](#image-pull-failures-registry-auth-rate-limits-air-gapped-ghes)
-section above). Never put credentials in the config file —
-`.ai/errors.yaml → "registry.*authentication.*failed"` covers the
-secrets-handling story.
-
-**Step 4 — pre-warm the cache on the runner (optional).** If your runners
-are ephemeral and `pull_policy: if-not-present` still re-pulls per job,
-either bake the images into the runner AMI / image, or pair Argus with a
-caching action keyed off `~/.docker`.
-
----
-
-## Quick reference
-
-| Symptom                                         | Most likely cause                  | First command to run                              |
-| ----------------------------------------------- | ---------------------------------- | ------------------------------------------------- |
-| `No container runtime available`                | Docker not running / not on PATH   | `docker info`                                     |
-| `Failed to pull container image`                | Auth, rate limit, or network       | `docker pull <image>`                             |
-| `produced no output files (exit=N)`             | uid mismatch or scanner crash      | `argus scan --verbose`                            |
-| `exit 127`                                      | Wrong entrypoint override          | `docker image inspect <image>`                    |
-| `parse_failed` in metadata                      | Schema drift in scanner output     | `cat ./argus-results/raw/<scanner>/results.json`  |
-| `PermissionError: [WinError 5]` (Windows)       | AppLocker on AppData binaries      | `python -m yamllint --version`                    |
-| `UnicodeDecodeError: 'charmap' codec`           | cp1252 fallback on Windows         | Upgrade to a release that includes commit `4760c1d` |
-| Scan looks clean but you don't trust it         | Silent execution / parse failures  | `argus scan --fail-on-scanner-error`              |
-
-For anything not covered here, run `argus scan --verbose` and grep the log
-for the scanner name. The full container-execution path lives in
-[`argus/core/engine.py`](../../argus/core/engine.py) (`_run_in_container`,
-`_pull_image`, `_detect_runtime`) — those three functions account for
-nearly every Docker-shaped failure mode the engine knows how to produce.
+Argus passes `encoding="utf-8", errors="replace"` on every subprocess and output-file read it knows about. If you see this trace on a current release, you've found a missed call site: open an issue with the scanner name and the traceback line in `argus/`. As a workaround, set `PYTHONUTF8=1`.

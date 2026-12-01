@@ -110,6 +110,7 @@ keys:
   - ADR-555
   - ADR-598
   - ADR-616
+  - ADR-622
   - ADR-628
   errors:
   - ACTION__NOT_FOUND

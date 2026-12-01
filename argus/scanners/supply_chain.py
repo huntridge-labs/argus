@@ -11,6 +11,7 @@ from pathlib import Path
 from argus.containers import get_image
 from argus.core.models import Finding, ScanResult, Severity
 from argus.core.scanner_template import workspace_file
+from argus.core.secrets import resolve_secret
 from argus.core.version import parse_tool_version
 
 # zizmor security-severity score thresholds
@@ -85,7 +86,7 @@ class SupplyChainScanner:
           persona       – zizmor audit strictness (regular | pedantic | auditor)
           zizmor_config – path to a zizmor configuration file
           run_actionlint – "true"/"false" to enable/disable actionlint
-          github_token  – token for zizmor online audits (also read from env)
+          github_token  – token for zizmor online audits; or github_token_env, or $GITHUB_TOKEN
         """
         config = config or {}
         all_findings: list[Finding] = []
@@ -234,7 +235,7 @@ class SupplyChainScanner:
 
         # Pass GITHUB_TOKEN through to zizmor for online audits
         env = None
-        github_token = config.get("github_token") or os.environ.get("GITHUB_TOKEN")
+        github_token = resolve_secret(config, "github_token") or os.environ.get("GITHUB_TOKEN")
         if github_token:
             env = {**os.environ, "GITHUB_TOKEN": github_token}
 
