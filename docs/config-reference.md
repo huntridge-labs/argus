@@ -506,10 +506,10 @@ Optional. The only supported value is `"1.0"`, which is also the default.
 
 `argus validate` and every scan check the config first.
 
-- **Errors stop the run:** invalid severity, backend, pull policy or report format; wrong types (`enabled: "yes"`); malformed entries such as an image with both `image` and `dockerfile`.
-- **Warnings don't:** unknown top-level, block or scanner keys (scanner keys are still passed through), literal secrets in credential fields, a missing editor schema line.
+- **Errors stop the run:** invalid severity, backend, pull policy or report format; wrong types (`enabled: "yes"`, a string where a list belongs); malformed entries such as an image with both `image` and `dockerfile`.
+- **Warnings don't:** unknown top-level, block or scanner keys (scanner keys are checked per scanner and still passed through), keys that are accepted but have no effect, literal secrets in credential fields, a missing editor schema line.
 
-> **Known gap:** `argus validate` currently warns that `reporting.keep_raw`, `containers.registry_auth` and `containers.registry_username_env` / `registry_password_env` are unknown, although Argus reads them all. The warning is safe to ignore; [#622](https://github.com/huntridge-labs/argus/issues/622) tracks it.
+`argus validate` and the editor schema ([`argus-config.schema.json`](../argus-config.schema.json)) take their keys from the same declarations in `argus/core/config_options.py`, so they accept the same keys.
 
 ## Related guides
 

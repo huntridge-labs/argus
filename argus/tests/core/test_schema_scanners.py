@@ -10,6 +10,8 @@ during ``argus validate`` instead of failing silently at scan time.
 
 from __future__ import annotations
 
+import pytest
+
 from argus.core.schema import validate_config
 
 
@@ -132,12 +134,17 @@ class TestZapTuningKeys:
             "rules_file": ".zap/rules.tsv",
             "cmd_options": ["-z", "-config view.locale=en_GB"],
             "max_duration_minutes": 30,
-            "healthcheck_url": "https://app.example.com/healthz",
-            "app_image_ref": "ghcr.io/myorg/app:latest",
-            "app_ports": "8080:8080",
+            "spider": True,
         }}}
         assert _errors(cfg) == []
         assert _warnings(cfg) == []
+
+    @pytest.mark.parametrize("key", ["healthcheck_url", "app_image_ref", "app_ports"])
+    def test_keys_nothing_reads_warn_no_effect(self, key):
+        """Accepted for old configs, but the scanner ignores them (ADR-622)."""
+        cfg = {"scanners": {"zap": {key: "x"}}}
+        assert _errors(cfg) == []
+        assert _has_at(_warnings(cfg), f"scanners.zap.{key}", "no effect")
 
     def test_cmd_options_must_be_list_of_strings(self):
         cfg = {"scanners": {"zap": {"cmd_options": "not-a-list"}}}

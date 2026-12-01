@@ -293,7 +293,7 @@ class TestValidateKnownKeys:
     ])
     def test_no_unknown_key_warning(self, scanner, key, value):
         errors = validate_config({"scanners": {scanner: {key: value}}})
-        assert not [e for e in errors if "Unknown scanner key" in e.message]
+        assert not [e for e in errors if e.path == f"scanners.{scanner}.{key}"]
 
 
 class TestDryRunShowsIgnoreFile:

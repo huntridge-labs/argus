@@ -123,3 +123,15 @@ repos:
           - flake8==7.3.0
         pass_filenames: false
         files: ^(argus/scanners/.*\.py|docs/scanners\.md|\.github/actions/scanner-[^/]+/action\.yml)$
+      - id: check-config-schema
+        name: Check argus-config.schema.json is up to date
+        entry: python -m scripts.ci.check_config_schema
+        language: python
+        # Imports the scanner registry, so it needs the same runtime deps.
+        additional_dependencies:
+          - PyYAML==6.0.3
+          - packaging==26.3
+          - yamllint==1.38.0
+          - flake8==7.3.0
+        pass_filenames: false
+        files: ^(argus/__init__\.py|argus/core/config_options\.py|argus/reporters/__init__\.py|argus/scanners/.*\.py|argus/linters/.*\.py|argus-config\.schema\.json)$
