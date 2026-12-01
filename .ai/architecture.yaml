@@ -1148,7 +1148,7 @@ directory_structure:
   tests/fixtures/: Shared test data
   docs/: Detailed documentation
   docs/config-reference.md: Full argus.yml configuration specification
-  argus-config.schema.json: JSON Schema for argus.yml validation and IDE support
+  argus-config.schema.json: JSON Schema for argus.yml editor support, generated from argus/core/config_options.py
   hardening-dagger/: Python reporting utility (separate module)
 constraints:
   technical:

@@ -607,6 +607,20 @@ def test_cli_warning_considers_every_image(in_tmp_cwd, capsys):
 
 
 
+def test_cli_warning_reads_a_comma_separated_scanners_string(in_tmp_cwd, capsys):
+    # ``scanners: "trivy,grype"`` is valid config; it used to be split into
+    # characters, so no tool counted as selected and nothing was reported.
+    from argus.cli import _warn_unmatched_ignore_rules
+    from argus.container.scanner import ContainerScanSummary
+
+    _write(in_tmp_cwd / "ignore.yaml", TRIVY_IGNORE)
+    summary = ContainerScanSummary(results=[ContainerScanResult(name="cli", image_ref="cli:1")])
+    _warn_unmatched_ignore_rules(
+        summary, {"trivy_ignore_file": "ignore.yaml", "scanners": "trivy,grype"},
+    )
+    assert "CVE-2025-68121" in capsys.readouterr().err
+
+
 def test_cli_warning_skips_tools_not_selected(in_tmp_cwd, capsys):
     # containers.scanners without trivy: its rules can't be judged.
     from argus.cli import _warn_unmatched_ignore_rules

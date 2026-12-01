@@ -46,7 +46,7 @@ Read what the task needs, not everything. The `.ai/` files are large (`decisions
 | Add a linter | [`CONTRIBUTING.md`, "Adding a Linter via the SDK"](CONTRIBUTING.md#adding-a-linter-via-the-sdk), `argus/core/linter_template.py`, `argus/linters/yamllint.py` |
 | Add a reporter | [`docs/contributing-reporters.md`](docs/contributing-reporters.md) |
 | Add or change a composite action | [`CONTRIBUTING.md`, "Adding a Composite Action"](CONTRIBUTING.md#adding-a-composite-action-github-actions); `scanner-clamav` is the reference. Check the [composite-only boundary](#invariants) first. |
-| Change `argus.yml` options | [`docs/config-reference.md`](docs/config-reference.md), `argus/core/config.py`, `argus/core/schema.py` |
+| Change `argus.yml` options | Declare the key in `argus/core/config_options.py` (ADR-622), then `python -m scripts.ci.check_config_schema --fix` and `python -m scripts.ci.check_config_docs --fix` (the key tables in [`docs/config-reference.md`](docs/config-reference.md); longer descriptions go in that script's `DOCS`). Also `argus/core/config.py`, `argus/core/schema.py` |
 | Change the CLI | `argus/cli.py`, then `python -m scripts.ci.check_cli_docs --fix` to regenerate `docs/cli-reference.md` |
 | Work on the SCN detector | `argus/scn/` (`argus classify`) and [`.github/actions/scn-detector/README.md`](.github/actions/scn-detector/README.md), which also has its design notes |
 | Write or fix tests | [`tests/CONTRIBUTING.md`](tests/CONTRIBUTING.md), [`docs/developer/testing-strategy.md`](docs/developer/testing-strategy.md) |
@@ -80,7 +80,7 @@ pytest --no-cov -q        # fast
 pre-commit run --all-files
 ```
 
-CI also runs `python -m scripts.ci.check_version_refs`, `check_version_drift`, `check_cli_docs`, `check_architecture_sync` and `check_ai_index`. Run the relevant one if you touch versions, the CLI, the scanner, linter and reporter registries, or anything under `.ai/`.
+CI also runs `python -m scripts.ci.check_version_refs`, `check_version_drift`, `check_cli_docs`, `check_scanner_docs`, `check_config_schema`, `check_config_docs`, `check_architecture_sync` and `check_ai_index`. Run the relevant one if you touch versions, the CLI, `argus.yml` keys, the scanner, linter and reporter registries, a `scanner-*` action, or anything under `.ai/`.
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat(scanner-bandit): ...`, `fix: ...`, `docs: ...`). PRs use `.github/PULL_REQUEST_TEMPLATE.md`; keep its `Closes #<issue>` line at the top.
 

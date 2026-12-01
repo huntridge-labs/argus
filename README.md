@@ -200,7 +200,7 @@ See [examples/github-enterprise/](examples/github-enterprise/) for complete GHES
 - [Failure Control](docs/failure-control.md) - Severity-based workflow failure configuration
 - [Security Policy](docs/security.md) - Threat model, credential handling, supply-chain verification, vulnerability reporting
 - [Migration 0.6.x → 1.x](docs/migration/0.6.x-to-1.x.md) - Side-by-side guide for upgrading consumer workflows
-- [Docker Troubleshooting](docs/troubleshooting/docker.md) - Runtime detection, bind-mount permissions, image pulls, proxies, and execution-failure signals
+- [Docker Troubleshooting](docs/troubleshooting/docker.md) - Symptom table for runtime detection, image pulls and registry mirrors, proxies, caches and scanner failures
 
 ### Developer Docs
 

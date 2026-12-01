@@ -174,15 +174,23 @@ class TestSubScannerValidation:
         errors = _errors(cfg)
         assert _has_error_at(errors, "containers.scanners[1]", "Unknown")
 
-    def test_scanners_must_be_list(self):
+    def test_scanners_accepts_comma_string(self):
+        """validate_sub_scanners accepts this shape at runtime (#622)."""
         cfg = {
             "containers": {
                 "images": [{"image": "x:1"}],
-                "scanners": "trivy,grype",  # comma-string, not a YAML list
+                "scanners": "trivy,grype",
             }
         }
-        errors = _errors(cfg)
-        assert _has_error_at(errors, "containers.scanners", "Must be a list")
+        assert _errors(cfg) == []
+
+    def test_scanners_comma_string_checks_names(self):
+        cfg = {"containers": {"images": [{"image": "x:1"}], "scanners": "trivy,snyk"}}
+        assert _has_error_at(_errors(cfg), "containers.scanners[1]", "Unknown")
+
+    def test_scanners_must_be_list_or_string(self):
+        cfg = {"containers": {"images": [{"image": "x:1"}], "scanners": 3}}
+        assert _has_error_at(_errors(cfg), "containers.scanners", "Must be a list")
 
 
 # --------------------------------------------------------------------- #

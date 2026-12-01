@@ -199,6 +199,9 @@ dev = [
     "coverage>=7.17.4,<7.17.5",
     # Dead-fixture check in the Unit Tests workflow.
     "pytest-deadfixtures>=3.1.0",
+    # Validates argus.yml examples against the generated editor schema
+    # (argus/tests/test_config_declarations.py, ADR-622).
+    "jsonschema>=4.26.0",
     # Container name sanitization (parse-container-config action scripts and
     # their tests).
     "python-slugify>=9.1.3",
