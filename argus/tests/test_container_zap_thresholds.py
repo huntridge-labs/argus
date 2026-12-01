@@ -117,6 +117,11 @@ class TestZapExitCode:
     def test_broken_argus_yml_errors_before_scanning(self, run):
         assert run("reporting: [unclosed\n") == EXIT_ERROR
 
+    @pytest.mark.parametrize(("flag", "expected"), [("none", EXIT_SUCCESS), ("medium", EXIT_FINDINGS)])
+    def test_flag_skips_a_broken_argus_yml(self, run, flag, expected):
+        """The flag wins anyway, so argus.yml isn't read (review on #642)."""
+        assert run("reporting: [unclosed\n", severity_threshold=flag) == expected
+
 
 class TestContainerExitCode:
     @pytest.fixture
@@ -168,6 +173,10 @@ class TestContainerExitCode:
 
     def test_flag_replaces_argus_yml(self, run):
         assert run("reporting:\n  severity_threshold: low\n", severity_threshold="critical") == EXIT_SUCCESS
+
+    def test_flag_skips_a_bad_threshold_value(self, run):
+        """The flag wins, so a bad argus.yml threshold can't stop the scan (review on #642)."""
+        assert run("reporting:\n  severity_threshold: bogus\n", severity_threshold="none") == EXIT_SUCCESS
 
 
 class TestReviewFixes:

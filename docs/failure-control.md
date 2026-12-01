@@ -45,6 +45,24 @@ scanners:
 
 `--severity-threshold` on the command line sets the threshold for the whole run and replaces both the global and the per-scanner thresholds. The same rules apply to `argus scan container` (per-scanner key `scanners.container.severity_threshold`) and `argus scan zap` (`scanners.zap.severity_threshold`) when an `argus.yml` exists. Without one, those two commands fail only when `--severity-threshold` is given, while a source scan uses the auto-detected config's `high` threshold.
 
+> [!IMPORTANT]
+> **Upgrading from 1.15.x: scans that passed may now fail.** Two thresholds in `argus.yml` used to be ignored and now set the exit code:
+>
+> - **`argus scan container` and `argus scan zap` honour `argus.yml`.** If it sets `reporting.severity_threshold`, these commands now exit 1 on findings at or above it. Before, they failed only when `--severity-threshold` was given.
+> - **Per-scanner thresholds apply.** `scanners.<name>.severity_threshold` was accepted but never changed the exit code. A scanner set stricter than the global threshold can now fail a scan that used to pass.
+>
+> To keep the old behaviour for a scanner, set its threshold to `none`. It still reports findings but never fails the scan:
+>
+> ```yaml
+> scanners:
+>   container:
+>     severity_threshold: none
+>   zap:
+>     severity_threshold: none
+> ```
+>
+> Or pass `--severity-threshold none` for a single run.
+
 ### Composite Actions (GitHub Actions)
 
 Set the `fail_on_severity` input on each action:

@@ -1918,10 +1918,12 @@ def _load_container_config(args: argparse.Namespace) -> dict:
 
         # argus.yml's fail threshold for container findings (ADR-628), so
         # the exit code honours it when --severity-threshold isn't given.
-        # Synthetic key, like ``_reporting_keep_raw`` below.
-        config["_config_severity_threshold"] = _config_severity_threshold(
-            file_config, "container",
-        )
+        # With the flag set it's never used, so don't let a bad value in it
+        # stop the scan. Synthetic key, like ``_reporting_keep_raw`` below.
+        if not getattr(args, "severity_threshold", None):
+            config["_config_severity_threshold"] = _config_severity_threshold(
+                file_config, "container",
+            )
 
         # Pull ``reporting.keep_raw`` from the same file so the
         # container handler honors the unified config knob — same
@@ -2979,16 +2981,20 @@ def _cmd_dast_scan(args: argparse.Namespace) -> int:
     """Run DAST scanning lifecycle (start target, scan with ZAP, cleanup)."""
     from argus.dast import DastEngine
 
-    # argus.yml's fail threshold for zap findings (ADR-628). Read first, so a
-    # broken file fails before an output directory is made or a scan runs.
-    try:
-        _, file_config = _read_config_file(args)
-        threshold = _run_severity_threshold(
-            args, _config_severity_threshold(file_config, "zap"),
-        )
-    except ValueError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        return EXIT_ERROR
+    # argus.yml's fail threshold for zap findings (ADR-628). --severity-threshold
+    # wins outright, and the threshold is all a ZAP scan reads from argus.yml,
+    # so with the flag set the file isn't read and a broken one can't stop the
+    # scan. Otherwise read it first, so a broken file fails before an output
+    # directory is made or a scan runs.
+    if getattr(args, "severity_threshold", None):
+        threshold = _run_severity_threshold(args, None)
+    else:
+        try:
+            _, file_config = _read_config_file(args)
+            threshold = _config_severity_threshold(file_config, "zap")
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return EXIT_ERROR
 
     base_dir = args.output_dir or "./argus-results"
     if getattr(args, "no_timestamp", False):
