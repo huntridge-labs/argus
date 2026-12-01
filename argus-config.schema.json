@@ -64,11 +64,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -154,11 +156,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -203,11 +207,13 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -369,11 +375,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -435,11 +443,13 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -501,11 +511,13 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -584,11 +596,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -650,11 +664,13 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -726,11 +742,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -792,11 +810,13 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -858,11 +878,13 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -945,11 +967,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -1038,11 +1062,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -1113,11 +1139,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -1179,11 +1207,13 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -1344,11 +1374,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -1417,11 +1449,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -1491,11 +1525,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -1589,11 +1625,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -1683,11 +1721,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -1773,11 +1813,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -1846,11 +1888,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -1921,7 +1965,8 @@
                 "full",
                 "api"
               ],
-              "description": "Scan type"
+              "description": "Scan type",
+              "default": "baseline"
             },
             "api_spec": {
               "type": "string",
@@ -2011,11 +2056,13 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Run this scanner. Disabled scanners are skipped."
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
             },
             "path": {
               "type": "string",
               "description": "Path to scan, relative to the repo root.",
+              "default": ".",
               "examples": [
                 "src"
               ]
@@ -2290,6 +2337,7 @@
             }
           ],
           "description": "Comma-separated sub-scanners.",
+          "default": "trivy,grype,exposure,services",
           "examples": [
             "trivy,grype,exposure,services"
           ]

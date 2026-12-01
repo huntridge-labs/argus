@@ -128,8 +128,8 @@ _STRING_OR_LIST: dict[str, Any] = {
 # ── Common knobs on every scanner ────────────────────────────────────────────
 
 BASE_OPTIONS: tuple[ConfigOption, ...] = (
-    ConfigOption("enabled", "Enabled", "bool", "Run this scanner. Disabled scanners are skipped."),
-    ConfigOption("path", "Path", "path", "Path to scan, relative to the repo root.", example="src"),
+    ConfigOption("enabled", "Enabled", "bool", "Run this scanner. Disabled scanners are skipped.", default=True),
+    ConfigOption("path", "Path", "path", "Path to scan, relative to the repo root.", example="src", default="."),
     ConfigOption(
         "severity_threshold",
         "Severity threshold",
@@ -253,7 +253,7 @@ _SCANNER_EXTRAS: dict[str, tuple[ConfigOption, ...]] = {
     ),
     "zap": (
         ConfigOption("target_url", "Target URL", "string", "URL of the running app to scan."),
-        ConfigOption("scan_type", "Scan type", "enum", choices=("baseline", "full", "api")),
+        ConfigOption("scan_type", "Scan type", "enum", choices=("baseline", "full", "api"), default="baseline"),
         ConfigOption("api_spec", "API spec", "string", "OpenAPI/Swagger spec URL or path (switches to API scan)."),
         ConfigOption(
             "rules_file", "Ignore rules", "config_file",
@@ -472,6 +472,9 @@ BLOCK_OPTIONS: dict[str, tuple[ConfigOption, ...]] = {
         ConfigOption(
             "scanners", "Sub-scanners", "string", "Comma-separated sub-scanners.",
             example="trivy,grype,exposure,services", schema=_STRING_OR_LIST,
+            # Same as argus.scanners.container.DEFAULT_SUB_SCANNERS (a test
+            # pins them together; argus.core doesn't import argus.scanners).
+            default="trivy,grype,exposure,services",
         ),
         ConfigOption("sbom", "SBOM", "bool", "Generate an SBOM for each image.", default=True),
         ConfigOption("cleanup", "Clean up", "bool", "Remove built images after the scan.", default=True),

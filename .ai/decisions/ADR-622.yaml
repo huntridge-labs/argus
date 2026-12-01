@@ -44,8 +44,12 @@ decision: |-
   - Keys that are accepted but do nothing stay accepted, with a warning
     that they have no effect, so nobody's config starts failing. Removing
     them is a separate decision.
-  - Generating the key tables in docs/config-reference.md from the same
-    declarations is the follow-up step of #622.
+  - The key tables in docs/config-reference.md are generated from the same
+    declarations by `python -m scripts.ci.check_config_docs --fix`, between
+    BEGIN/END GENERATED markers; CI fails when they're stale. Longer,
+    page-only descriptions with links live in that script's DOCS mapping,
+    not in config_options.py, so Argus Cloud's help text stays plain. A
+    DOCS entry for a key that's no longer declared fails the check.
 alternatives_considered:
 - name: Make argus-config.schema.json the source and check the others against it
   rejected_because: >-
@@ -68,6 +72,7 @@ consequences:
   positive:
   - '`argus validate`, the editor schema and Argus Cloud agree on which keys exist, and CI keeps them agreeing.'
   - Unknown-key warnings are per scanner, so a key that only one scanner reads is flagged on the others.
+  - docs/config-reference.md lists exactly the keys `argus validate` accepts, including keys the hand-written page had missed (view, the linters, mumps, promptfoo), and stopped documenting a dast block nothing reads.
   - Every credential field gets the literal-secret warning, including the promptfoo API keys.
   negative:
   - A new key a scanner reads must also be declared in config_options.py, or `argus validate` warns that it is unknown.

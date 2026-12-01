@@ -195,3 +195,11 @@ class TestGeneratedSchema:
         data = yaml.safe_load((REPO_ROOT / "argus.example.yml").read_text(encoding="utf-8"))
         assert _schema_errors(data) == []
         assert [p for p in _problems(data) if not p.startswith("warning scanners.")] == []
+
+
+def test_containers_scanners_default_matches_runtime():
+    """The declared default must be what argus scan container runs (ADR-622)."""
+    from argus.scanners.container import DEFAULT_SUB_SCANNERS
+
+    declared = next(o for o in BLOCK_OPTIONS["containers"] if o.key == "scanners").default
+    assert tuple(declared.split(",")) == DEFAULT_SUB_SCANNERS

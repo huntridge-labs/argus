@@ -204,7 +204,12 @@ def _warn_unmatched_ignore_rules(summary, config: dict) -> None:
 
     # Only judge rules for tools that actually scanned: selected, and
     # neither errored nor skipped (degraded) on at least one image.
-    selected = set(config.get("scanners") or DEFAULT_SUB_SCANNERS)
+    raw = config.get("scanners") or DEFAULT_SUB_SCANNERS
+    # A comma-separated string is valid config (validate_sub_scanners
+    # accepts it); set() on it would give single characters.
+    if isinstance(raw, str):
+        raw = raw.split(",")
+    selected = {str(s).strip().lower() for s in raw}
     results = list(getattr(summary, "results", []))
     ran = {
         tool for tool in ("trivy", "grype")
