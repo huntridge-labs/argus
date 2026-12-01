@@ -339,6 +339,7 @@ class ArgusConfig:
         """
         for sc in self.scanners.values():
             sc.overrides_threshold = False
+            sc.severity_threshold = None
 
     def get_scanner_config(self, scanner_name: str) -> ScannerConfig:
         """Return config for *scanner_name*, falling back to defaults.
@@ -384,7 +385,9 @@ def _parse_scanner_config(raw: dict) -> ScannerConfig:
         severity_threshold=_parse_severity(raw.get("severity_threshold")),
         config_file=raw.get("config_file"),
         extra=extra,
-        overrides_threshold=raw.get("severity_threshold") is not None,
+        # ``severity_threshold:`` with no value or ``null`` validates as
+        # ``none``, so treat it as set too: the scanner never fails.
+        overrides_threshold="severity_threshold" in raw,
     )
 
 

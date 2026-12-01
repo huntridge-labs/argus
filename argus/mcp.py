@@ -188,6 +188,9 @@ async def argus_scan(
         config = ArgusConfig.load()
 
         if severity_threshold != "none":
+            # Like --severity-threshold: the threshold asked for here applies
+            # to every scanner, per-scanner ones in argus.yml included (ADR-628).
+            config.clear_scanner_thresholds()
             config.reporting.severity_threshold = Severity.from_string(
                 severity_threshold,
             )
@@ -602,6 +605,7 @@ def _summarize_results(results_data: dict) -> dict[str, Any]:
     summary: dict[str, Any] = {
         "passed": results_data.get("passed"),
         "severity_threshold": results_data.get("severity_threshold"),
+        "scanner_severity_thresholds": results_data.get("scanner_severity_thresholds") or {},
         "counts": {
             "critical": results_data.get("critical_count", 0),
             "high": results_data.get("high_count", 0),

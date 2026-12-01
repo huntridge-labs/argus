@@ -132,3 +132,44 @@ class TestCommandLine:
 
     def test_flag_replaces_the_scanner_threshold(self, run_scan):
         assert run_scan(severity_threshold="critical") == EXIT_SUCCESS
+
+
+class TestReviewFixes:
+    def test_null_threshold_means_none(self):
+        """``severity_threshold:`` with no value validates as none, so it exempts the scanner."""
+        cfg = ArgusConfig.from_dict({"scanners": {"gitleaks": {"severity_threshold": None}}})
+        assert cfg.scanner_thresholds() == {"gitleaks": None}
+
+    def test_clear_also_drops_the_value_passed_to_the_scanner(self):
+        cfg = ArgusConfig.from_dict({"scanners": {"bandit": {"severity_threshold": "low"}}})
+        cfg.clear_scanner_thresholds()
+        assert cfg.scanners["bandit"].severity_threshold is None
+
+    @pytest.mark.parametrize("value", ["off", 3, None])
+    def test_from_dict_skips_values_that_are_not_a_severity(self, value):
+        data = {"results": [], "scanner_severity_thresholds": {"bandit": value}}
+        assert ScanSummary.from_dict(data).scanner_thresholds == {}
+
+    def test_scope_views_keep_the_thresholds(self):
+        from argus.reporters.scope_views import _scope_summary
+
+        s = _summary(Severity.CRITICAL, {"bandit": Severity.LOW}, _result("bandit", Severity.MEDIUM))
+        scoped = _scope_summary(s, "security")
+        assert scoped.scanner_thresholds == {"bandit": Severity.LOW}
+        assert scoped.severity_threshold is Severity.CRITICAL
+
+    def test_mcp_explicit_threshold_replaces_scanner_thresholds(self):
+        import asyncio
+        from unittest.mock import patch
+
+        from argus.mcp import argus_scan
+
+        config = ArgusConfig.from_dict({"scanners": {"bandit": {"severity_threshold": "low"}}})
+        engine = MagicMock()
+        engine.run.return_value = ScanSummary()
+        with patch("argus.core.ArgusConfig.load", return_value=config), \
+                patch("argus.core.ArgusEngine", return_value=engine), \
+                patch("argus.scanners.get_available_scanners", return_value=[]):
+            asyncio.run(argus_scan(severity_threshold="critical"))
+        assert config.scanner_thresholds() == {}
+        assert config.reporting.severity_threshold is Severity.CRITICAL

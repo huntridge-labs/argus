@@ -21,10 +21,16 @@ decision: |-
     true when no scanner has a finding at or above its threshold.
   - Per scanner, `none` means that scanner's findings never fail the scan.
     ScannerConfig.overrides_threshold records that the key was set, so
-    `none` and "not set" stay distinct.
+    `none` and "not set" stay distinct. A key with no value (`null`)
+    counts as `none`, which is how `argus validate` already reads it.
   - `--severity-threshold` sets the threshold for the whole run and drops
     every per-scanner threshold from argus.yml, so the command line beats
-    the config file, as it does for every other setting.
+    the config file, as it does for every other setting. The MCP
+    `argus_scan` tool does the same when it is given a threshold.
+  - This covers `argus scan` of source, the path that builds the summary
+    from argus.yml. `argus scan container` and `argus scan zap` decide
+    their exit code from `--severity-threshold` alone and ignore argus.yml
+    thresholds, global and per-scanner; that is a separate gap.
   - The JSON summary adds `scanner_severity_thresholds` only when there is
     at least one, and the terminal FAIL line keeps its old wording unless
     a per-scanner threshold exists, so existing consumers see no change.

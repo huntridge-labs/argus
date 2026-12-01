@@ -522,10 +522,14 @@ class ScanSummary:
         ]
         threshold_str = data.get("severity_threshold")
         threshold = Severity.from_string(threshold_str) if threshold_str else None
-        scanner_thresholds = {
-            name: None if str(t).lower() == "none" else Severity.from_string(t)
-            for name, t in (data.get("scanner_severity_thresholds") or {}).items()
-        }
+        scanner_thresholds: dict[str, Optional[Severity]] = {}
+        for name, value in (data.get("scanner_severity_thresholds") or {}).items():
+            if not isinstance(value, str):
+                continue
+            if value.strip().lower() == "none":
+                scanner_thresholds[name] = None
+            elif (parsed := Severity.from_string(value)) is not Severity.UNKNOWN:
+                scanner_thresholds[name] = parsed
         scan_context = None
         if "scan_context" in data:
             scan_context = ScanContext.from_dict(data.get("scan_context"))
