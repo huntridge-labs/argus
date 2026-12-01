@@ -850,8 +850,13 @@ async def read_config() -> str:
         scanners = {}
         for sname, scfg in config.scanners.items():
             entry = {"enabled": scfg.enabled, "path": scfg.path}
-            if scfg.severity_threshold:
-                entry["severity_threshold"] = scfg.severity_threshold.value
+            # overrides_threshold, not the value: a per-scanner ``none``
+            # parses to None and still replaces the global threshold
+            # (ADR-628), so it has to show up as "none".
+            if scfg.overrides_threshold:
+                entry["severity_threshold"] = (
+                    scfg.severity_threshold.value if scfg.severity_threshold else "none"
+                )
             if scfg.config_file:
                 entry["config_file"] = scfg.config_file
             if scfg.extra:

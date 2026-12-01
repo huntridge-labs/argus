@@ -196,3 +196,25 @@ class TestReviewFixes:
         config = self._mcp_scan()
         assert config.scanner_thresholds() == {"bandit": Severity.LOW}
         assert config.reporting.severity_threshold is Severity.HIGH
+
+
+def test_config_resource_shows_a_per_scanner_none(tmp_path, monkeypatch):
+    """argus://config's auto-detected fallback lists ``none`` as an override (review on #636)."""
+    import asyncio
+    import json
+    from unittest.mock import patch
+
+    from argus.mcp import read_config
+
+    monkeypatch.chdir(tmp_path)  # no argus.yml, so the auto-detected branch runs
+    config = ArgusConfig.from_dict({"scanners": {
+        "osv": {"severity_threshold": "none"},
+        "bandit": {"severity_threshold": "low"},
+        "gitleaks": {"enabled": True},
+    }})
+    with patch("argus.core.ArgusConfig.load", return_value=config):
+        data = json.loads(asyncio.run(read_config()))
+
+    assert data["scanners"]["osv"]["severity_threshold"] == "none"
+    assert data["scanners"]["bandit"]["severity_threshold"] == "low"
+    assert "severity_threshold" not in data["scanners"]["gitleaks"]
