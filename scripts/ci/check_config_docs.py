@@ -191,6 +191,11 @@ DOCS: dict[str, str] = {
     ),
 }
 
+# The containers block hands these to the same exposure / services helpers as
+# scanners.container, so they mean the same thing; reuse the text.
+for _key in ("expose_warn_ports", "expose_ignore_ports", "services_warn", "services_ignore"):
+    DOCS[f"containers.{_key}"] = DOCS[f"scanners.container.{_key}"]
+
 
 def _begin(name: str) -> str:
     return f"<!-- BEGIN GENERATED: config table {name} ({FIX_COMMAND}) -->"
@@ -323,9 +328,17 @@ def orphaned_docs() -> list[str]:
 
 
 def splice(page: str, blocks: dict[str, str]) -> str:
-    """Replace each marked block in ``page``. Raises ValueError for a missing marker."""
+    """Replace each marked block in ``page``.
+
+    Raises ValueError unless each BEGIN and END marker appears exactly once:
+    a second copy would never be regenerated and would go stale silently.
+    """
     for name, body in blocks.items():
         begin, end = _begin(name), _end(name)
+        for marker in (begin, end):
+            count = page.count(marker)
+            if count > 1:
+                raise ValueError(f"marker '{marker}' appears {count} times; keep one")
         pattern = re.compile(re.escape(begin) + r".*?" + re.escape(end), re.S)
         if not pattern.search(page):
             raise ValueError(f"markers for '{name}' not found")

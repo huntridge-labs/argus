@@ -89,6 +89,14 @@ class TestCells:
         assert '| `path` | string | `"."` |' in common
 
 
+class TestContainersPortKeys:
+    @pytest.mark.parametrize("key", ["expose_warn_ports", "expose_ignore_ports", "services_warn", "services_ignore"])
+    def test_containers_rows_reuse_the_scanner_text(self, key):
+        text = mod.DOCS[f"scanners.container.{key}"]
+        assert mod.DOCS[f"containers.{key}"] == text
+        assert text in generate_blocks()["containers"]
+
+
 class TestSplice:
     def test_replaces_only_marked_text(self):
         page = f"intro\n{_begin('view')}\nold\n{_end('view')}\noutro\n"
@@ -97,6 +105,13 @@ class TestSplice:
     def test_missing_markers_raise(self):
         with pytest.raises(ValueError):
             splice("no markers", {"view": "x"})
+
+    @pytest.mark.parametrize("dup", ["pair", "begin", "end"])
+    def test_duplicated_markers_raise(self, dup):
+        block = f"{_begin('view')}\nold\n{_end('view')}\n"
+        extra = {"pair": block, "begin": f"{_begin('view')}\n", "end": f"{_end('view')}\n"}[dup]
+        with pytest.raises(ValueError, match="appears 2 times"):
+            splice(block + extra, {"view": "new"})
 
 
 class TestMain:
@@ -113,6 +128,12 @@ class TestMain:
     def test_missing_markers_fail(self, monkeypatch, tmp_path):
         page = tmp_path / "page.md"
         page.write_text("no markers\n", encoding="utf-8")
+        assert _run(monkeypatch, page) == 1
+
+    def test_duplicated_block_fails(self, monkeypatch, tmp_path):
+        page = tmp_path / "page.md"
+        blocks = generate_blocks()
+        page.write_text(_page(blocks) + _page({"view": blocks["view"]}), encoding="utf-8")
         assert _run(monkeypatch, page) == 1
 
     def test_missing_page_fails(self, monkeypatch, tmp_path):
