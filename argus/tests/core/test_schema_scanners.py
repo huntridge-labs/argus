@@ -244,6 +244,14 @@ class TestNestedObjectKeys:
         }}}
         assert not _has_at(validate_config(cfg), "scanners.mumps.")
 
+    def test_nested_int_is_type_checked(self):
+        cfg = {"scanners": {"mumps": {"interprocedural": {"max_depth": "two"}}}}
+        assert _has_at(_errors(cfg), "scanners.mumps.interprocedural.max_depth", "Must be an integer")
+
+    def test_nested_string_list_is_type_checked(self):
+        cfg = {"scanners": {"mumps": {"taint_sources": {"patterns": "X"}}}}
+        assert _has_at(_errors(cfg), "scanners.mumps.taint_sources.patterns", "list of strings")
+
     def test_free_form_object_accepts_any_key(self):
         cfg = {"scanners": {"mumps": {"rules": {"M202": {"enabled": False}}}}}
         assert not _has_at(validate_config(cfg), "scanners.mumps.rules")
