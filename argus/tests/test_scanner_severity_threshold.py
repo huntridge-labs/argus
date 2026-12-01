@@ -150,6 +150,11 @@ class TestReviewFixes:
         data = {"results": [], "scanner_severity_thresholds": {"bandit": value}}
         assert ScanSummary.from_dict(data).scanner_thresholds == {}
 
+    @pytest.mark.parametrize("value", [[], "low", 3])
+    def test_from_dict_ignores_a_field_that_is_not_a_mapping(self, value):
+        data = {"results": [], "scanner_severity_thresholds": value}
+        assert ScanSummary.from_dict(data).scanner_thresholds == {}
+
     def test_scope_views_keep_the_thresholds(self):
         from argus.reporters.scope_views import _scope_summary
 
@@ -158,18 +163,36 @@ class TestReviewFixes:
         assert scoped.scanner_thresholds == {"bandit": Severity.LOW}
         assert scoped.severity_threshold is Severity.CRITICAL
 
-    def test_mcp_explicit_threshold_replaces_scanner_thresholds(self):
+    @staticmethod
+    def _mcp_scan(**kwargs) -> ArgusConfig:
         import asyncio
         from unittest.mock import patch
 
         from argus.mcp import argus_scan
 
-        config = ArgusConfig.from_dict({"scanners": {"bandit": {"severity_threshold": "low"}}})
+        config = ArgusConfig.from_dict({
+            "reporting": {"severity_threshold": "high"},
+            "scanners": {"bandit": {"severity_threshold": "low"}},
+        })
         engine = MagicMock()
         engine.run.return_value = ScanSummary()
         with patch("argus.core.ArgusConfig.load", return_value=config), \
                 patch("argus.core.ArgusEngine", return_value=engine), \
                 patch("argus.scanners.get_available_scanners", return_value=[]):
-            asyncio.run(argus_scan(severity_threshold="critical"))
+            asyncio.run(argus_scan(**kwargs))
+        return config
+
+    def test_mcp_explicit_threshold_replaces_scanner_thresholds(self):
+        config = self._mcp_scan(severity_threshold="critical")
         assert config.scanner_thresholds() == {}
         assert config.reporting.severity_threshold is Severity.CRITICAL
+
+    def test_mcp_explicit_none_never_fails(self):
+        config = self._mcp_scan(severity_threshold="none")
+        assert config.scanner_thresholds() == {}
+        assert config.reporting.severity_threshold is None
+
+    def test_mcp_without_a_threshold_uses_argus_yml(self):
+        config = self._mcp_scan()
+        assert config.scanner_thresholds() == {"bandit": Severity.LOW}
+        assert config.reporting.severity_threshold is Severity.HIGH

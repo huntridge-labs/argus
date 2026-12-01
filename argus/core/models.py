@@ -522,8 +522,14 @@ class ScanSummary:
         ]
         threshold_str = data.get("severity_threshold")
         threshold = Severity.from_string(threshold_str) if threshold_str else None
+        # Values Argus didn't write (a hand-edited file) are skipped, so the
+        # scanner falls back to the global threshold rather than failing on
+        # every finding at UNKNOWN.
+        raw_thresholds = data.get("scanner_severity_thresholds")
+        if not isinstance(raw_thresholds, dict):
+            raw_thresholds = {}
         scanner_thresholds: dict[str, Optional[Severity]] = {}
-        for name, value in (data.get("scanner_severity_thresholds") or {}).items():
+        for name, value in raw_thresholds.items():
             if not isinstance(value, str):
                 continue
             if value.strip().lower() == "none":
