@@ -19,33 +19,55 @@ import shutil
 import subprocess
 import sys
 
-# setting -> the value ``pnpm config get`` must print
-EXPECTED: dict[str, str] = {
-    # Don't install a version until it's been published for 24 hours.
-    "minimumReleaseAge": "1440",
+# Don't install a version until it's been published this many minutes.
+# A longer cooldown is stricter, so anything at or above this passes.
+MIN_RELEASE_AGE_MINUTES = 1440
+
+
+def _at_least_min_age(value: str) -> bool:
+    return value.isdigit() and int(value) >= MIN_RELEASE_AGE_MINUTES
+
+
+# setting -> (check on what ``pnpm config get`` prints, what that check wants)
+EXPECTED: dict[str, tuple] = {
+    "minimumReleaseAge": (_at_least_min_age, f"a number of minutes >= {MIN_RELEASE_AGE_MINUTES}"),
     # Fail the install on a Node.js release outside engines.node.
-    "engineStrict": "true",
+    "engineStrict": (lambda value: value == "true", "'true'"),
 }
 
 
 def pnpm_config_get(key: str) -> str:
-    """What pnpm resolves ``key`` to, as it prints it."""
+    """What pnpm resolves ``key`` to: the last line it prints.
+
+    The last non-empty line, so a warning or update notice printed before
+    the value doesn't read as the value. Raises CalledProcessError when
+    pnpm itself fails.
+    """
     # The resolved path, so a Windows pnpm.cmd shim runs too.
     result = subprocess.run(
         [shutil.which("pnpm") or "pnpm", "config", "get", key],
         capture_output=True, text=True, check=True,
     )
-    return result.stdout.strip()
+    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    return lines[-1] if lines else ""
 
 
 def find_problems(get=None) -> list[str]:
-    """One message per setting pnpm doesn't resolve to the expected value."""
+    """One message per setting pnpm doesn't resolve to an accepted value."""
     get = get or pnpm_config_get
     problems = []
-    for key, expected in EXPECTED.items():
-        actual = get(key)
-        if actual != expected:
-            problems.append(f"pnpm config get {key} returned {actual!r}, expected {expected!r}")
+    for key, (accepts, wanted) in EXPECTED.items():
+        try:
+            actual = get(key)
+        except subprocess.CalledProcessError as exc:
+            detail = (exc.stderr or exc.stdout or "").strip().splitlines()
+            problems.append(
+                f"pnpm config get {key} failed (exit {exc.returncode})"
+                + (f": {detail[-1]}" if detail else "")
+            )
+            continue
+        if not accepts(actual):
+            problems.append(f"pnpm config get {key} returned {actual!r}, expected {wanted}")
     return problems
 
 
