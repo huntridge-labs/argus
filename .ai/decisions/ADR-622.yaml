@@ -1,0 +1,72 @@
+id: ADR-622
+title: "One Python declaration of argus.yml keys drives validation and the editor schema"
+date: '2026-12-01'
+status: proposed
+context: |-
+  Four places described argus.yml, and nothing checked that they agreed:
+
+  - The code that reads it (argus/core/config.py, the container CLI path
+    and each scanner's config.get calls).
+  - The key sets in argus/core/schema.py, which drive `argus validate`.
+  - argus-config.schema.json, which editors load through the
+    yaml-language-server directive.
+  - argus/core/config_options.py, whose ConfigOption declarations feed
+    config_surface() and so Argus Cloud's config editor.
+
+  They had drifted. `argus validate` warned that keys Argus reads were
+  unknown, for example reporting.keep_raw and reporting.attest,
+  containers.registry_auth and the containers.registry_* credentials,
+  zap spider, the promptfoo API keys, most mumps keys and the lint-shell
+  and lint-dockerfile keys. Those warnings are errors under --strict. The
+  editor schema rejected the view block and containers.vex and platform.
+  `argus validate` also accepted keys nothing reads: the dast block and
+  zap healthcheck_url, app_image_ref and app_ports (#622).
+decision: |-
+  - ConfigOption in argus/core/config_options.py is the one declaration of
+    argus.yml keys. It covers every top-level block (BLOCK_OPTIONS) and
+    every scanner and linter (BASE_OPTIONS plus per-scanner options).
+    ConfigOption gains the fields the other consumers need: a default,
+    nested children for object and list-of-object keys, `secret` for a
+    credential that takes either `<key>` or `<key>_env`, and `no_effect`
+    for keys that are accepted but do nothing.
+  - schema.py takes its allowed key sets and credential fields from those
+    declarations, and checks unknown keys per scanner rather than against
+    one set shared by every scanner. Its type and value checks stay
+    hand-written.
+  - argus-config.schema.json is generated from the declarations by
+    `python -m scripts.ci.check_config_schema --fix`, and CI fails when the
+    committed file is stale.
+  - config_surface() leaves out credentials and the schema-only kinds
+    (int, mapping, object, object_list), so Argus Cloud's editor is only
+    offered knobs it already knows how to render.
+  - Keys that are accepted but do nothing stay accepted, with a warning
+    that they have no effect, so nobody's config starts failing. Removing
+    them is a separate decision.
+  - Generating the key tables in docs/config-reference.md from the same
+    declarations is the follow-up step of #622.
+alternatives_considered:
+- name: Make argus-config.schema.json the source and check the others against it
+  rejected_because: >-
+    It's what #622 first proposed, but it leaves three files edited by
+    hand with CI only catching the drift. The Python declarations already
+    ship in the wheel with descriptions and already drive Argus Cloud, and
+    the repo keeps logic in Python.
+- name: Generate schema.py's validators wholesale from the declarations
+  rejected_because: >-
+    Many checks are specific (PORT/PROTO parsing, image-entry exclusivity,
+    platform format, literal-secret detection). Expressing them as data
+    would make them harder to read. Only the key sets, which are the part
+    that drifted, come from the declarations.
+- name: Declare each scanner's options on its own class
+  rejected_because: >-
+    Class-declared options remain supported and win over the central
+    table, but moving every scanner now would spread a review across
+    twenty files. The central table keeps one place to review.
+consequences:
+  positive:
+  - '`argus validate`, the editor schema and Argus Cloud agree on which keys exist, and CI keeps them agreeing.'
+  - Unknown-key warnings are per scanner, so a key that only one scanner reads is flagged on the others.
+  - Every credential field gets the literal-secret warning, including the promptfoo API keys.
+  negative:
+  - A new key a scanner reads must also be declared in config_options.py, or `argus validate` warns that it is unknown.
+  - Configs that set a key on a scanner that doesn't read it now get a warning they didn't get before.

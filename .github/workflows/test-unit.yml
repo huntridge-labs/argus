@@ -93,6 +93,10 @@ jobs:
         if: matrix.python-version == '3.15'
         run: python -m scripts.ci.check_cli_docs
 
+      - name: Check argus-config.schema.json is up to date
+        if: matrix.python-version == '3.15'
+        run: python -m scripts.ci.check_config_schema
+
       # --tolerate-registry-errors: a bad pin still fails, but anonymous
       # Docker Hub rate limits and timeouts do not. The release gate in
       # release.yml deliberately runs WITHOUT the flag, so nothing ships

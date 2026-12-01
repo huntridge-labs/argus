@@ -11,6 +11,17 @@ import logging
 import re
 from typing import Any
 
+from argus.core.config_options import (
+    BASE_OPTIONS,
+    BLOCK_OPTIONS,
+    NO_EFFECT_BLOCKS,
+    ConfigOption,
+    _SCANNER_EXTRAS,
+    child_options,
+    option_keys,
+    scanner_config_options,
+    top_level_keys,
+)
 from argus.core.secrets import (
     looks_like_literal_secret,
     validate_env_var_name,
@@ -56,82 +67,36 @@ def _get_scanner_names() -> set[str]:
         return set()
 
 # Known top-level keys
-_TOP_LEVEL_KEYS = {
-    "version", "scanners", "reporting", "execution", "containers", "dast", "view",
-}
+# Which keys exist comes from argus/core/config_options.py (ADR-622), the same
+# declarations argus-config.schema.json is generated from. The checks below
+# add the type and value rules.
+_TOP_LEVEL_KEYS = top_level_keys()
 
 # argus view (terminal / browser) UX knobs
-_VIEW_KEYS = {"cve_source", "open_location", "editor"}
+_VIEW_KEYS = option_keys(BLOCK_OPTIONS["view"])
 _CVE_SOURCE_VALUES = {"nvd", "cve_org", "github", "mitre"}
 _OPEN_LOCATION_VALUES = {"ask", "local", "remote"}
 
-# Known scanner config keys (anything else goes to 'extra' but we warn)
-_SCANNER_KNOWN_KEYS = {
-    "enabled", "path", "severity_threshold", "config_file",
-    "exclude",  # Universal exclude (engine filters post-scan)
-    # Scanner-specific keys that are valid in extra
-    "image_ref", "target_url", "scanners", "scan_type",
-    "framework", "check", "skip_check", "config",
-    "ignore_file",  # native ID ignore file (.trivyignore), passed to the tool
-    "vex", "lockfile", "recursive",
-    # supply-chain (zizmor / actionlint)
-    "persona", "zizmor_config", "run_actionlint",
-    # lint-python (flake8) and lint-terraform (tflint)
-    "ignore", "max_line_length", "run_tflint", "tflint_config",
-    # Credential fields (either form: literal or <field>_env)
-    "registry_username", "registry_password",
-    "registry_username_env", "registry_password_env",
-    # Container exposure sub-scanner tuning
-    "expose_warn_ports", "expose_ignore_ports",
-    # Container services sub-scanner tuning (ADR-025)
-    "services_warn", "services_ignore",
-    # ZAP-specific tuning (decided in ADR-024)
-    "api_spec", "rules_file", "cmd_options",
-    "max_duration_minutes", "healthcheck_url",
-    "app_image_ref", "app_ports",
-    "auth",  # nested block; sub-keys validated separately
-}
-
-# ZAP web-app auth sub-block keys (under scanners.zap.auth.*)
-_ZAP_AUTH_KEYS = {
-    "context_file",
-    "username", "username_env",
-    "password", "password_env",
-}
-
-# Credential fields per scanner — drives validate_secret_field rules.
-# Each entry is (scanner_name, field_path).
-_CREDENTIAL_FIELDS: dict[str, tuple[str, ...]] = {
-    "container": ("registry_username", "registry_password"),
-    "zap": ("registry_username", "registry_password"),
-    # zap.auth.username / zap.auth.password handled separately
-    # because they live in a nested block.
-}
-
-# Known reporting keys
-_REPORTING_KEYS = {"formats", "severity_threshold", "output_dir"}
-
-# Known execution keys
-_EXECUTION_KEYS = {
-    "backend",
-    "registry",
-    "registry_map",
-    "pull_policy",
-    "prewarm_images",
-    "prewarm_workers",
-    "verify_image_signatures",
-}
-
-# Top-level containers block keys
-_CONTAINERS_KEYS = {
-    "images", "discover", "search_paths", "scanners", "vex", "platform",
-    # Tool-native, path-scopable ignore files (argus.container.ignores):
-    # trivy --ignorefile and grype -c.
-    "trivy_ignore_file", "grype_config_file",
-}
-
+_REPORTING_KEYS = option_keys(BLOCK_OPTIONS["reporting"])
+_EXECUTION_KEYS = option_keys(BLOCK_OPTIONS["execution"])
+_CONTAINERS_KEYS = option_keys(BLOCK_OPTIONS["containers"])
 # Per-image entry keys (under containers.images[*])
-_CONTAINER_IMAGE_KEYS = {"image", "dockerfile", "context", "name", "cleanup"}
+_CONTAINER_IMAGE_KEYS = option_keys(child_options(BLOCK_OPTIONS["containers"], "images"))
+# ZAP web-app auth sub-block keys (under scanners.zap.auth.*)
+_ZAP_AUTH_KEYS = option_keys(child_options(_SCANNER_EXTRAS["zap"], "auth"))
+
+
+def _scanner_options(name: str) -> list[ConfigOption]:
+    """Every option scanner ``name`` reads: its own, then the common base."""
+    try:
+        from argus.scanners import SCANNER_REGISTRY
+        cls = SCANNER_REGISTRY.get(name)
+    except Exception:  # pragma: no cover — defensive
+        cls = None
+    if cls is None:
+        return [*_SCANNER_EXTRAS.get(name, ()), *BASE_OPTIONS]
+    return scanner_config_options(name, cls)
+
 
 # Sub-scanners argus scan container can dispatch to. Must stay in sync
 # with ``argus.scanners.container.SUB_SCANNERS``, the runtime validator's
@@ -183,6 +148,11 @@ def validate_config(data: dict) -> list[ConfigError]:
                 f"Valid keys: {', '.join(sorted(_TOP_LEVEL_KEYS))}",
                 level="warning",
             ))
+
+    for key in NO_EFFECT_BLOCKS & set(data):
+        errors.append(ConfigError(
+            key, f"'{key}' is accepted but has no effect.", level="warning",
+        ))
 
     # Version
     version = data.get("version")
@@ -271,8 +241,10 @@ def _validate_scanner(path: str, data: Any) -> list[ConfigError]:
     # Credential fields — validate either-form contract (literal or *_env).
     # Scanner name is the last path segment ("scanners.<name>").
     scanner_name = path.rsplit(".", 1)[-1]
-    for cred_field in _CREDENTIAL_FIELDS.get(scanner_name, ()):
-        errors.extend(_validate_secret_field(data, cred_field, path))
+    options = _scanner_options(scanner_name)
+    for opt in options:
+        if opt.secret:
+            errors.extend(_validate_secret_field(data, opt.key, path))
 
     # ZAP web-app auth sub-block (nested under scanners.zap.auth.*)
     if scanner_name == "zap" and "auth" in data:
@@ -360,14 +332,29 @@ def _validate_scanner(path: str, data: Any) -> list[ConfigError]:
 
     # Warn on unknown keys (after credential / nested-block handling so
     # we don't double-warn on the keys we already validated).
+    errors.extend(_unknown_or_no_effect(path, data, options, f"{scanner_name} key"))
+
+    return errors
+
+
+def _unknown_or_no_effect(
+    path: str, data: dict, options: list[ConfigOption], what: str,
+) -> list[ConfigError]:
+    """Warn on keys no option declares, and on keys declared ``no_effect``."""
+    errors: list[ConfigError] = []
+    known = option_keys(options)
+    no_effect = {o.key for o in options if o.no_effect}
     for key in data:
-        if key not in _SCANNER_KNOWN_KEYS:
+        if key in no_effect:
+            errors.append(ConfigError(
+                f"{path}.{key}", f"'{key}' is accepted but has no effect.", level="warning",
+            ))
+        elif key not in known:
             errors.append(ConfigError(
                 f"{path}.{key}",
-                f"Unknown scanner key '{key}'. Will be passed as extra config.",
+                f"Unknown {what} '{key}'. Valid keys: {', '.join(sorted(known))}",
                 level="warning",
             ))
-
     return errors
 
 
@@ -663,6 +650,10 @@ def _validate_containers(path: str, data: Any) -> list[ConfigError]:
         return errors
 
     # Unknown keys
+    for opt in BLOCK_OPTIONS["containers"]:
+        if opt.secret:
+            errors.extend(_validate_secret_field(data, opt.key, path))
+
     for key in data:
         if key not in _CONTAINERS_KEYS:
             errors.append(ConfigError(
