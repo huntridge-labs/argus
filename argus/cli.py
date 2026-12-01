@@ -1829,6 +1829,9 @@ def _read_config_file(args: argparse.Namespace) -> tuple[str | None, dict]:
         raise ValueError(
             f"Config file YAML parse error in {config_path}: {exc}"
         ) from exc
+    except (OSError, UnicodeDecodeError) as exc:
+        # A directory, no read permission, or not UTF-8.
+        raise ValueError(f"Could not read config file {config_path}: {exc}") from exc
 
     if not isinstance(file_config, dict):
         raise ValueError(
@@ -1847,18 +1850,23 @@ def _config_severity_threshold(file_config: dict, scanner: str):
     severity, which ``argus validate`` would also reject.
     """
     from argus.core.config import ArgusConfig
-    from argus.core.models import Severity
+    from argus.core.config_options import SEVERITY_LEVELS
 
     subset = {k: file_config[k] for k in ("reporting", "scanners") if isinstance(file_config.get(k), dict)}
+    # The same values argus validate accepts: Severity.from_string would
+    # also take aliases such as "warning", which a source scan rejects.
+    scanner_block = (subset.get("scanners") or {}).get(scanner)
+    for where, block in (("reporting", subset.get("reporting")), (f"scanners.{scanner}", scanner_block)):
+        value = block.get("severity_threshold") if isinstance(block, dict) else None
+        if value is not None and str(value).strip().lower() not in SEVERITY_LEVELS:
+            raise ValueError(
+                f"{where}.severity_threshold: '{value}' is not a severity. "
+                f"Use one of: {', '.join(SEVERITY_LEVELS)}."
+            )
+
     config = ArgusConfig.from_dict(subset)
     per_scanner = config.scanner_thresholds()
-    threshold = per_scanner[scanner] if scanner in per_scanner else config.reporting.severity_threshold
-    if threshold is Severity.UNKNOWN:
-        raise ValueError(
-            f"severity_threshold for {scanner} is not a severity. "
-            "Use critical, high, medium, low or none."
-        )
-    return threshold
+    return per_scanner[scanner] if scanner in per_scanner else config.reporting.severity_threshold
 
 
 def _run_severity_threshold(args: argparse.Namespace, config_threshold):
@@ -2966,6 +2974,17 @@ def _cmd_dast_scan(args: argparse.Namespace) -> int:
     """Run DAST scanning lifecycle (start target, scan with ZAP, cleanup)."""
     from argus.dast import DastEngine
 
+    # argus.yml's fail threshold for zap findings (ADR-628). Read first, so a
+    # broken file fails before an output directory is made or a scan runs.
+    try:
+        _, file_config = _read_config_file(args)
+        threshold = _run_severity_threshold(
+            args, _config_severity_threshold(file_config, "zap"),
+        )
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
     base_dir = args.output_dir or "./argus-results"
     if getattr(args, "no_timestamp", False):
         output_dir = base_dir
@@ -3005,17 +3024,6 @@ def _cmd_dast_scan(args: argparse.Namespace) -> int:
         }
     else:
         print("Error: argus scan zap requires --target or --image", file=sys.stderr)
-        return EXIT_ERROR
-
-    # argus.yml's fail threshold for zap findings (ADR-628). Read before the
-    # scan so a broken file fails fast instead of after a long DAST run.
-    try:
-        _, file_config = _read_config_file(args)
-        threshold = _run_severity_threshold(
-            args, _config_severity_threshold(file_config, "zap"),
-        )
-    except ValueError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
         return EXIT_ERROR
 
     try:

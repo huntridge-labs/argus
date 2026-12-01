@@ -168,3 +168,36 @@ class TestContainerExitCode:
 
     def test_flag_replaces_argus_yml(self, run):
         assert run("reporting:\n  severity_threshold: low\n", severity_threshold="critical") == EXIT_SUCCESS
+
+
+class TestReviewFixes:
+    @pytest.mark.parametrize("value", ["warning", "info", "moderate"])
+    def test_aliases_argus_validate_rejects_are_errors(self, value):
+        """Severity.from_string accepts these; a source scan and argus validate don't."""
+        with pytest.raises(ValueError, match="not a severity"):
+            _config_severity_threshold({"reporting": {"severity_threshold": value}}, "zap")
+
+    def test_config_path_that_is_a_directory_is_a_clean_error(self, tmp_path, capsys):
+        args = _args(config=str(tmp_path), output_dir=str(tmp_path / "out"))
+        assert _cmd_dast_scan(args) == EXIT_ERROR
+        assert "Could not read config file" in capsys.readouterr().err
+
+    def test_broken_argus_yml_makes_no_output_dir(self, monkeypatch, tmp_path):
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "argus.yml").write_text("reporting: [unclosed\n", encoding="utf-8")
+        assert _cmd_dast_scan(_args(output_dir=str(tmp_path / "out"))) == EXIT_ERROR
+        assert not (tmp_path / "out").exists()
+
+
+def test_scanner_zap_action_always_passes_the_threshold():
+    """Without -s the CLI falls back to argus.yml's threshold, so the action's
+    ``fail_on_severity: none`` (its default) must still be passed (#637)."""
+    from pathlib import Path
+
+    import yaml
+
+    action = Path(__file__).resolve().parents[2] / ".github/actions/scanner-zap/action.yml"
+    steps = yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"]
+    script = next(s["run"] for s in steps if "argus scan zap" in s.get("run", ""))
+    assert 'CMD="$CMD --severity-threshold ${FAIL_ON_SEVERITY:-none}"' in script
+    assert '!= "none"' not in script
