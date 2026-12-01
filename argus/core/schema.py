@@ -352,6 +352,7 @@ _HAND_CHECKED_SCANNER_KEYS = frozenset({
     "enabled", "path", "config_file", "exclude", "severity_threshold",
     "cmd_options", "max_duration_minutes",
     "expose_warn_ports", "expose_ignore_ports", "services_warn", "services_ignore",
+    "auth",  # zap.auth: _validate_zap_auth
 })
 
 
@@ -376,6 +377,12 @@ def _check_kinds(path: str, data: dict, options: list[ConfigOption]) -> list[Con
             errors.append(ConfigError(f"{path}.{opt.key}", f"Must be an integer, got {value!r}"))
         elif opt.kind in ("object", "mapping") and not isinstance(value, dict):
             errors.append(ConfigError(f"{path}.{opt.key}", f"Must be a mapping, got {type(value).__name__}"))
+        elif opt.kind == "object" and opt.children is not None:
+            # The generated schema rejects undeclared keys here; warn the same
+            # way an unknown top-level key does.
+            errors.extend(_unknown_or_no_effect(
+                f"{path}.{opt.key}", value, list(opt.children), f"{opt.key} key",
+            ))
     return errors
 
 
