@@ -9,7 +9,7 @@ Every key in `argus.yml`, the Argus configuration file.
 ## At a glance
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/huntridge-labs/argus/1.15.2-rc.0/argus-config.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/huntridge-labs/argus/1.16.0/argus-config.schema.json
 version: "1.0"
 
 scanners:              # which scanners run, and their settings

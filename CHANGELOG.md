@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [1.16.0](https://github.com/huntridge-labs/argus/compare/1.15.2-rc.0...1.16.0) (2026-12-02)
+
+### Features
+
+* **config:** one declaration of argus.yml keys drives validate and the editor schema ([#622](https://github.com/huntridge-labs/argus/issues/622)) ([#627](https://github.com/huntridge-labs/argus/issues/627)) ([214b93c](https://github.com/huntridge-labs/argus/commit/214b93ce004197bc96c499a6bb5fa2b101505ae0))
+
+### Bug Fixes
+
+* **ci:** treat a registry timeout as transient in check_container_images ([#626](https://github.com/huntridge-labs/argus/issues/626)) ([96866f5](https://github.com/huntridge-labs/argus/commit/96866f5f874f1d4231c7919a0a88182d40f9d062)), closes [#625](https://github.com/huntridge-labs/argus/issues/625)
+* **cli:** container and ZAP scans honour argus.yml severity thresholds ([#637](https://github.com/huntridge-labs/argus/issues/637)) ([#642](https://github.com/huntridge-labs/argus/issues/642)) ([ecd8f45](https://github.com/huntridge-labs/argus/commit/ecd8f45da9a2004090a115360b23f58727e9e538)), closes [#628](https://github.com/huntridge-labs/argus/issues/628), references [#628](https://github.com/huntridge-labs/argus/issues/628) [#636](https://github.com/huntridge-labs/argus/issues/636)
+* **config:** apply per-scanner severity_threshold to the exit code ([#628](https://github.com/huntridge-labs/argus/issues/628)) ([#636](https://github.com/huntridge-labs/argus/issues/636)) ([58e7a2c](https://github.com/huntridge-labs/argus/commit/58e7a2ce7d583f0209138104c7cdb9938f44d00e))
+* **config:** warn on unknown keys inside declared object options ([#643](https://github.com/huntridge-labs/argus/issues/643)) ([#644](https://github.com/huntridge-labs/argus/issues/644)) ([8ff92fe](https://github.com/huntridge-labs/argus/commit/8ff92fe55a192e093916a5887040c8059b990580))
+* **deps:** restore pnpm's 24-hour release cooldown ([#532](https://github.com/huntridge-labs/argus/issues/532)) ([#645](https://github.com/huntridge-labs/argus/issues/645)) ([86f9c6a](https://github.com/huntridge-labs/argus/commit/86f9c6ae7866b6dd9f8b98d0ac53ccfc311c6c1f))
+* **deps:** restore pnpm's 24-hour release cooldown ([#532](https://github.com/huntridge-labs/argus/issues/532)) ([#645](https://github.com/huntridge-labs/argus/issues/645)) ([5b51f54](https://github.com/huntridge-labs/argus/commit/5b51f544f850100bfb8a7a699ab07f9161ab05f2))
+* use / in check_version_refs paths on every OS ([#620](https://github.com/huntridge-labs/argus/issues/620)) ([9afcbc2](https://github.com/huntridge-labs/argus/commit/9afcbc2aefa66f85f5cf2d40fa21bed4ed31683e)), closes [#617](https://github.com/huntridge-labs/argus/issues/617)
+* warn on uncheckable dead-rule patterns and fix release preview label ([#572](https://github.com/huntridge-labs/argus/issues/572)) ([9e6ecaa](https://github.com/huntridge-labs/argus/commit/9e6ecaabbafd86858929f6aef5eaeabbfdb195ee)), closes [#571](https://github.com/huntridge-labs/argus/issues/571), references [#571](https://github.com/huntridge-labs/argus/issues/571)
+
+### Security Tools
+
+* **deps:** Update bridgecrew/checkov Docker tag to v3.4.11 ([#624](https://github.com/huntridge-labs/argus/issues/624)) ([4e65424](https://github.com/huntridge-labs/argus/commit/4e6542439020ad1cc42601ca5b71f36a2326490f))
+
+### Dependencies
+
+* **deps:** bump release-it ([#618](https://github.com/huntridge-labs/argus/issues/618)) ([099949f](https://github.com/huntridge-labs/argus/commit/099949f9ec4101110365aec6bf02e912446b8840))
+* **deps:** Update dependency pyyaml to v6.0.4 ([#614](https://github.com/huntridge-labs/argus/issues/614)) ([084cea3](https://github.com/huntridge-labs/argus/commit/084cea39bac2d443ae18b5e2a7f95d1b4b16236d))
+* **deps:** Update python-deps ([#615](https://github.com/huntridge-labs/argus/issues/615)) ([f1449a6](https://github.com/huntridge-labs/argus/commit/f1449a6b7ca43aa86b00859cc43b6f4a786c0ece))
+
+
+### Documentation
+
+* **config:** describe the containers port keys and reject duplicate markers ([#646](https://github.com/huntridge-labs/argus/issues/646)) ([#647](https://github.com/huntridge-labs/argus/issues/647)) ([9c8036e](https://github.com/huntridge-labs/argus/commit/9c8036eb8cce7281a678496472c5a99664118b95))
+* **config:** generate the key tables in config-reference.md ([#622](https://github.com/huntridge-labs/argus/issues/622)) ([#641](https://github.com/huntridge-labs/argus/issues/641)) ([7e21d24](https://github.com/huntridge-labs/argus/commit/7e21d241663a2d67a83bd49508be9be05a07936a))
+* layer the scanner, config and Docker troubleshooting docs ([#556](https://github.com/huntridge-labs/argus/issues/556)) ([#621](https://github.com/huntridge-labs/argus/issues/621)) ([e4770c1](https://github.com/huntridge-labs/argus/commit/e4770c193095b993012fa33d86db49cc91b241a2)), references [#622](https://github.com/huntridge-labs/argus/issues/622)
+
+### Continuous Integration
+
+* **release:** sign release commits and tags with an SSH key ([#619](https://github.com/huntridge-labs/argus/issues/619)) ([0392d8f](https://github.com/huntridge-labs/argus/commit/0392d8f9816b8443b38719cd41ae77f95d124e7e)), closes [#616](https://github.com/huntridge-labs/argus/issues/616), references [#616](https://github.com/huntridge-labs/argus/issues/616)
+
 ## [1.15.2-rc.0](https://github.com/huntridge-labs/argus/compare/1.15.1...1.15.2-rc.0) (2026-11-30)
 
 ### Bug Fixes

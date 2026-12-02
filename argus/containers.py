@@ -73,10 +73,10 @@ OFFICIAL_IMAGES = {
 # Custom images built and published by Argus to ghcr.io/huntridge-labs/argus/
 # Versions managed by release-it regex bumper
 CUSTOM_IMAGES = {
-    "bandit": "ghcr.io/huntridge-labs/argus/scanner-bandit:1.15.2-rc.0@sha256:3d8c58ff33d884fa80941fe622a3abc50cef330d05a0e9f94d25e538f5b24d9d",
-    "semgrep": "ghcr.io/huntridge-labs/argus/scanner-opengrep:1.15.2-rc.0@sha256:7b13649f7db564cc6a2bc24866fdacf07f7fced8d71ffeb99afebefbdf9d632f",
-    "supply-chain": "ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.15.2-rc.0@sha256:8d66e9b61ddf3129b1cf1b8fc4abf063f3aa2bcc6076b028895382555ef9bebe",
-    "cli": "ghcr.io/huntridge-labs/argus/cli:1.15.2-rc.0@sha256:d0914e7eabc21cd5cbfac6ce0af4a8f81ac50177566e868956f59a71fd722114",
+    "bandit": "ghcr.io/huntridge-labs/argus/scanner-bandit:1.16.0@sha256:3d8c58ff33d884fa80941fe622a3abc50cef330d05a0e9f94d25e538f5b24d9d",
+    "semgrep": "ghcr.io/huntridge-labs/argus/scanner-opengrep:1.16.0@sha256:7b13649f7db564cc6a2bc24866fdacf07f7fced8d71ffeb99afebefbdf9d632f",
+    "supply-chain": "ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.16.0@sha256:8d66e9b61ddf3129b1cf1b8fc4abf063f3aa2bcc6076b028895382555ef9bebe",
+    "cli": "ghcr.io/huntridge-labs/argus/cli:1.16.0@sha256:46d54a86e052f84f53249db3bf931227190ef832ee37702f904c596f4df68a9e",
     # PRE-MERGE PREVIEW. The MUMPS scanner image is published from the
     # feat/scanner-m-mumps branch under the mutable ``mumps-preview`` tag
     # so testers can run ``argus scan mumps`` with zero local toolchain
@@ -86,7 +86,7 @@ CUSTOM_IMAGES = {
     # rewrites this line to the versioned ``scanner-mumps:<version>`` tag
     # + release digest. The digest pin below is still the content-hash
     # gate the manifest check verifies.
-    "mumps": "ghcr.io/huntridge-labs/argus/scanner-mumps:1.15.2-rc.0@sha256:9010a0458306f4da38782746d871374487fb47c4be2fcc58f9b0049ad808f026",
+    "mumps": "ghcr.io/huntridge-labs/argus/scanner-mumps:1.16.0@sha256:2d7e2972e61fc19247ec97000f365e476735955150118b5fc5762215ae53d11c",
 }
 
 
