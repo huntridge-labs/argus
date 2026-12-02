@@ -443,10 +443,10 @@ The images `argus scan container` scans, and how it reaches them. More worked ex
 | `registry_auth` | mapping |  | Credentials per registry or path prefix. See [Per-registry credentials](#per-registry-credentials). |
 | `registry_username`, `registry_username_env` | string |  | Default registry credentials, used for any image no `registry_auth` entry matches. Prefer `registry_username_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
 | `registry_password`, `registry_password_env` | string |  | Default registry credentials, used for any image no `registry_auth` entry matches. Prefer `registry_password_env`, the **name** of an environment variable; see [Credential fields](#credential-fields). |
-| `expose_warn_ports` | list[string] |  | Warn ports. |
-| `expose_ignore_ports` | list[string] |  | Ignore ports. |
-| `services_warn` | list[string] |  | Warn services. |
-| `services_ignore` | list[string] |  | Ignore services. |
+| `expose_warn_ports` | list[string] |  | Replaces the built-in port watchlist for the `exposure` sub-scanner. `[]` demotes every declared port to INFO. Entries are `"PORT/PROTO"`; a bare `"PORT"` means tcp. |
+| `expose_ignore_ports` | list[string] |  | Ports to suppress entirely (ports the team has accepted). |
+| `services_warn` | list[string] |  | Replaces the built-in service watchlist for the `services` sub-scanner. `[]` demotes every service to INFO. Case-insensitive. |
+| `services_ignore` | list[string] |  | Services to suppress entirely (e.g. `cron`, `rsyslog`). Case-insensitive. |
 | `output_dir` | string | `"./argus-results"` | Where container scan results go. |
 | `keep_raw` | boolean |  | Older spelling of reporting.keep_raw. |
 | `backend` | string |  | Recorded in the scan manifest only. |
