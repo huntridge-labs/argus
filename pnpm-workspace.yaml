@@ -14,6 +14,14 @@ allowBuilds:
 # --lockfile-only`). If it doesn't, risk-accept the finding with an expiry
 # and wait for the parent to move.
 
+# Supply-chain hardening: don't install a package version until it has been
+# published for 24 hours (1440 minutes), for direct and transitive
+# dependencies. Mitigates the "publish malicious, yank within minutes"
+# pattern (compromised maintainer accounts, typosquats). pnpm 11 reads this
+# here, not from .npmrc (#532); scripts/ci/check_pnpm_config.py fails CI if
+# pnpm stops seeing it.
+minimumReleaseAge: 1440
+
 # Fail the install on a Node.js release outside package.json engines.node.
 # The floor tracks security fixes (CVE-2026-111497, Node2Shell), so a
 # warning is not enough. pnpm 11 reads this here, not from .npmrc.

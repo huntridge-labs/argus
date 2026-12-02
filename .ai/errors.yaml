@@ -1382,3 +1382,19 @@ errors:
         result has no `incomplete` key in argus-results.json'
     reference: docs/sbom-scanning.md#incomplete-results, argus/core/sbom_coverage.py, .ai/decisions/ADR-492.yaml
     symptom: did not evaluate the SBOM's
+  PNPM_SETTING_IN_NPMRC_IGNORED:
+    category: dependencies
+    context: A pnpm setting in .npmrc (for example `minimum-release-age`) has no effect, and
+      `pnpm config get <setting>` prints `undefined`; npm may warn about an unknown config key
+    root_cause: pnpm 11 reads only auth and registry settings from .npmrc. Other pnpm settings
+      have to be in pnpm-workspace.yaml (camelCase, for example `minimumReleaseAge`), so the
+      release cooldown was silently off after the move to pnpm 11 (#532).
+    solution:
+      steps:
+      - Move the setting to pnpm-workspace.yaml in camelCase and delete it from .npmrc.
+      - If the repo relies on it, add it to EXPECTED in scripts/ci/check_pnpm_config.py, which
+        Release Preview runs on every PR.
+      verification: '`pnpm config get <setting>` prints the value, and
+        `python -m scripts.ci.check_pnpm_config` exits 0'
+    reference: pnpm-workspace.yaml, scripts/ci/check_pnpm_config.py
+    symptom: pnpm config get .* undefined|Unknown (project|user) config "minimum-release-age"
