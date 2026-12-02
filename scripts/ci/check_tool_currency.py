@@ -88,6 +88,7 @@ UPSTREAM_REPOS: dict[str, str] = {
     "osv-scanner": "google/osv-scanner",
     "zap": "zaproxy/zaproxy",
     "promptfoo": "promptfoo/promptfoo",
+    "guarddog": "DataDog/guarddog",
     "hadolint": "hadolint/hadolint",
     "tflint": "terraform-linters/tflint",
     "terraform": "hashicorp/terraform",

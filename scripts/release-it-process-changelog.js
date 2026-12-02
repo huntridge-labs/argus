@@ -54,6 +54,7 @@ const securityScannerPatterns = [
   // Supply chain
   'zizmor',
   'actionlint',
+  'guarddog',
   // DAST / AI
   'zaproxy',
   'zap',

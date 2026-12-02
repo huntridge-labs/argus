@@ -25,6 +25,10 @@ RUNTIME_NETWORK_DEPS: dict[str, list[str]] = {
     "checkov": [
         "Checkov registry — downloads custom policies if configured",
     ],
+    "guarddog": [
+        "PyPI, npm, Go proxy and RubyGems — downloads every dependency in "
+        "each manifest to scan its source at scan time (slow on large trees)",
+    ],
     "promptfoo": [
         "LLM provider APIs (OpenAI, Anthropic, etc.) — sends adversarial "
         "prompts to the configured model endpoints at scan time; "
