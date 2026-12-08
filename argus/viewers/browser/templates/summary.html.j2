@@ -9,6 +9,19 @@
   {%- if scan_param %}&scan={{ scan_param | urlencode }}{% endif -%}
 {%- endmacro -%}
 
+{%- macro trend_card(charts, recent_scans) -%}
+  {% set counts = recent_scans | map(attribute='count') | map('default', 0, true) | list %}
+  <div class="chart-card chart-trend">
+    <h3>Findings over time</h3>
+    <div class="chart-plot">
+      <span class="chart-y chart-y-max">{{ counts | max }}</span>
+      <div class="chart">{{ charts.trend | safe }}</div>
+      <span class="chart-y chart-y-min">{{ counts | min }}</span>
+    </div>
+    <div class="chart-x"><span>{{ recent_scans[-1].label }}</span><span>{{ recent_scans | length }} runs</span><span>{{ recent_scans[0].label }}</span></div>
+  </div>
+{%- endmacro -%}
+
 {% block content %}
 
 {#- Empty state: no scan is in scope yet. The picker (SD) will
@@ -35,51 +48,60 @@
       to the unfiltered list. Card color encoded via class so
       severity-neutral CSS rules ("card") set layout and the
       severity-specific modifier sets the border accent. -#}
+  {% if summary.total %}
   <div class="cards">
     <a class="card" href="/findings{% if scan_param %}?scan={{ scan_param | urlencode }}{% endif %}" data-cmd="View all findings">
       <div class="label">Total findings</div>
       <div class="value" data-count="{{ summary.total }}">{{ summary.total }}</div>
     </a>
-    {% for sev, icon in [
-        ("critical", "🚨"),
-        ("high",     "⚠️"),
-        ("medium",   "🟡"),
-        ("low",      "🔵"),
-        ("info",     "ℹ️")
-      ]
-    %}
+    {% for sev in ["critical", "high", "medium", "low", "info"] %}
       {% set count = summary.by_severity.get(sev, 0) %}
-      {% if count %}
-        <a class="card {{ sev }}" href="{{ findings_link('min_severity', sev) | trim }}" data-cmd="{{ sev.capitalize() }} findings">
-          <div class="label">{{ icon }} {{ sev.capitalize() }}</div>
-          <div class="value" data-count="{{ count }}">{{ count }}</div>
-        </a>
-      {% endif %}
+      <a class="card {{ sev }}{% if not count %} is-zero{% endif %}" href="{{ findings_link('min_severity', sev) | trim }}" data-cmd="{{ sev.capitalize() }} findings">
+        <div class="label"><span class="sev-mark sev-mark-{{ sev }}" aria-hidden="true"></span>{{ sev.capitalize() }}</div>
+        <div class="value" data-count="{{ count }}">{{ count }}</div>
+      </a>
     {% endfor %}
   </div>
 
-  {#- Visual analytics (Phase B1): inline SVG charts — severity donut,
-      findings-over-time trend, and a by-scanner bar chart. Dependency-free
-      (argus.core.svg_charts over argus.core.trends); the SVG is built
-      server-side with labels XML-escaped, so ``| safe`` is safe here. Draw-on
-      animation + reveal come from argus.css, gated on prefers-reduced-motion. -#}
+  {#- Visual analytics: inline SVG charts built server-side with labels
+      XML-escaped, so ``| safe`` is safe here. -#}
   {% if charts %}
     <section class="charts" aria-label="Visual analytics">
-      <div class="chart-card">
+      <div class="chart-card chart-severity">
         <h3>Severity</h3>
-        <div class="chart">{{ charts.severity | safe }}</div>
+        <div class="chart">{{ charts.severity | safe }}
+          <ul class="chart-legend">
+            {% for sev in ["critical", "high", "medium", "low", "info"] %}{% set n = summary.by_severity.get(sev, 0) %}{% if n %}
+              <li><span class="sev-mark sev-mark-{{ sev }}" aria-hidden="true"></span>{{ sev.capitalize() }}
+                  <span class="chart-legend-n">{{ n }}</span>
+                  <span class="chart-legend-pct">{{ (n / summary.total * 100) | round | int }}%</span></li>
+            {% endif %}{% endfor %}
+          </ul>
+        </div>
       </div>
       {% if charts.trend %}
-        <div class="chart-card">
-          <h3>Findings over time</h3>
-          <div class="chart">{{ charts.trend | safe }}</div>
-        </div>
+        {{ trend_card(charts, recent_scans) }}
       {% endif %}
-      <div class="chart-card">
+      <div class="chart-card chart-scanners">
         <h3>By scanner</h3>
         <div class="chart">{{ charts.scanners | safe }}</div>
       </div>
     </section>
+  {% endif %}
+  {% else %}
+  <section class="clean-state{% if summary.quality_warnings %} has-warnings{% endif %}" role="status">
+    {% if not summary.quality_warnings %}<span class="clean-mark" aria-hidden="true"></span>{% endif %}
+    <div>
+      <h3>No findings</h3>
+      <p>{% if metadata and metadata.scanner_count %}{{ metadata.scanner_count }} scanner{{ metadata.scanner_count != 1 and 's' or '' }} ran{% if metadata.total_duration_ms is not none %} in {{ (metadata.total_duration_ms / 1000) | round(1) }}s{% endif %} and reported nothing.{% else %}This scan reported nothing.{% endif %}
+         {% if summary.quality_warnings %}Check the warnings below before trusting this result.{% endif %}</p>
+    </div>
+  </section>
+  {% if charts and charts.trend %}
+    <section class="charts charts-solo" aria-label="Visual analytics">
+      {{ trend_card(charts, recent_scans) }}
+    </section>
+  {% endif %}
   {% endif %}
 
   {#- Quality warnings — SPDX-2.1 detected, low-purl-coverage,
@@ -102,7 +124,7 @@
       click away for "what commit was this against / how long did it
       take?" questions that come up in audit reviews. -#}
   {% if metadata %}
-    <details class="scan-metadata">
+    <details class="scan-metadata"{% if not summary.total %} open{% endif %}>
       <summary>
         <span class="scan-metadata-title">Scan metadata</span>
         <span class="scan-metadata-summary-chips">

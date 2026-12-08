@@ -19,6 +19,10 @@ class TestDonut:
         # background ring + 2 non-zero segments = 3 <circle>
         assert svg.count("<circle") == 3
 
+    def test_segments_carry_slug_class(self):
+        svg = donut([("Crit", 3, "#e74c3c"), ("Medium Risk!", 1, "#e67e22")])
+        assert 'class="seg-crit"' in svg and 'class="seg-mediumrisk"' in svg
+
     def test_total_in_center(self):
         assert ">7<" in donut([("a", 4, "#111"), ("b", 3, "#222")])
 

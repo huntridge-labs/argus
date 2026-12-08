@@ -29,12 +29,15 @@
           path; plain ``current`` here would shadow it inside any
           child {% block content %} that references {{ current }}).  -#}
       {%- set _active_nav = request.url.path -%}
+      <div class="nav-main">
       <a href="/?{% if scan_param %}scan={{ scan_param | urlencode }}{% endif %}"
          {% if _active_nav == "/" %}aria-current="page"{% endif %}>Dashboard</a>
       <a href="/findings{% if scan_param %}?scan={{ scan_param | urlencode }}{% endif %}"
          {% if _active_nav == "/findings" %}aria-current="page"{% endif %}>Findings</a>
       <a href="/log{% if scan_param %}?scan={{ scan_param | urlencode }}{% endif %}"
          {% if _active_nav == "/log" %}aria-current="page"{% endif %}>Log</a>
+      </div>
+      <div class="nav-tools">
       {#- Report is an Argus Enterprise add-on (the formal, provenance-bearing
           security report — HTML + one-click PDF). The OSS core ships no report
           route; an installed add-on registers /report through the
@@ -89,6 +92,7 @@
         <span class="theme-toggle-icon" aria-hidden="true">◐</span>
         <span class="theme-toggle-label sr-only">Theme</span>
       </button>
+      </div>
     </nav>
   </header>
 
@@ -112,15 +116,13 @@
       {% endif %}
       <span class="scb-sep" aria-hidden="true">·</span>
       <span class="scb-count">{{ scan_context_bar.total }} finding{{ scan_context_bar.total != 1 and 's' or '' }}</span>
+      {% if scan_label %}
+        <code class="scb-path" title="{{ scan_label }}"><bdi>{{ scan_label }}</bdi></code>
+      {% endif %}
     </div>
   {% endif %}
 
   <main>
-    {% if scan_label %}
-      <p class="crumbs scan-crumbs">
-        Scan: <code>{{ scan_label }}</code>
-      </p>
-    {% endif %}
     {% block content %}{% endblock %}
   </main>
 

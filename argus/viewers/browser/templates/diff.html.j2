@@ -37,12 +37,12 @@
   <div class="diff-header">
     <div>
       <div class="diff-scan-label">Before</div>
-      <code class="diff-scan-path">{{ a_label }}</code>
+      <code class="diff-scan-path" title="{{ a_label }}"><bdi>{{ a_label }}</bdi></code>
     </div>
     <div class="diff-arrow" aria-hidden="true">→</div>
     <div>
       <div class="diff-scan-label">After</div>
-      <code class="diff-scan-path">{{ b_label }}</code>
+      <code class="diff-scan-path" title="{{ b_label }}"><bdi>{{ b_label }}</bdi></code>
     </div>
   </div>
 
@@ -61,8 +61,8 @@
     </span>
   </div>
 
-  <section class="diff-section diff-new-section">
-    <h3>🆕 New ({{ diff.new | length }})</h3>
+  <section class="diff-section diff-new-section{% if not diff.new %} is-empty{% endif %}">
+    <h3>New ({{ diff.new | length }})</h3>
     {% if diff.new %}
       <ul class="diff-list">
         {% for f in diff.new %}{{ finding_row(f) }}{% endfor %}
@@ -72,8 +72,8 @@
     {% endif %}
   </section>
 
-  <section class="diff-section diff-fixed-section">
-    <h3>✅ Fixed ({{ diff.fixed | length }})</h3>
+  <section class="diff-section diff-fixed-section{% if not diff.fixed %} is-empty{% endif %}">
+    <h3>Fixed ({{ diff.fixed | length }})</h3>
     {% if diff.fixed %}
       <ul class="diff-list">
         {% for f in diff.fixed %}{{ finding_row(f) }}{% endfor %}
@@ -83,8 +83,8 @@
     {% endif %}
   </section>
 
-  <section class="diff-section diff-changed-section">
-    <h3>⚠️ Severity changed ({{ diff.severity_changed | length }})</h3>
+  <section class="diff-section diff-changed-section{% if not diff.severity_changed %} is-empty{% endif %}">
+    <h3>Severity changed ({{ diff.severity_changed | length }})</h3>
     {% if diff.severity_changed %}
       <ul class="diff-list">
         {% for pair in diff.severity_changed %}
@@ -104,7 +104,7 @@
     {% endif %}
   </section>
 
-  <details class="diff-section diff-unchanged-section">
+  <details class="diff-section diff-unchanged-section{% if not diff.still_open %} is-empty{% endif %}">
     <summary><h3>Still open ({{ diff.still_open | length }})</h3></summary>
     {% if diff.still_open %}
       <ul class="diff-list">

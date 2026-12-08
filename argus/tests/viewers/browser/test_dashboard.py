@@ -316,3 +316,42 @@ class TestDashboardAccessibility:
         body = resp.text.lower()
         # Mention of both ways to point at a scan — dir or file.
         assert "results directory" in body or "results_json" in body or "argus-results.json" in body
+
+
+class TestDashboardRefresh:
+    @staticmethod
+    def _payload(severities):
+        payload = _sample_payload()
+        result = payload["results"][0]
+        base = result["findings"][0]
+        result["findings"] = [
+            {**base, "id": f"CVE-{i}", "severity": sev} for i, sev in enumerate(severities)
+        ]
+        result["total_count"] = len(severities)
+        return payload
+
+    def test_zero_findings_renders_clean_state(self, tmp_path):
+        _write_results(tmp_path, self._payload([]))
+        body = TestClient(create_app(root=str(tmp_path))).get("/").text
+        assert "clean-state" in body
+        assert "No findings" in body
+        assert 'class="charts"' not in body
+
+    def test_zero_severity_tiles_still_render(self, tmp_path):
+        _write_results(tmp_path, self._payload(["critical"]))
+        body = TestClient(create_app(root=str(tmp_path))).get("/").text
+        assert "card high is-zero" in body
+
+    def test_no_emoji_icons(self, tmp_path):
+        _write_results(tmp_path, self._payload(["critical", "info"]))
+        body = TestClient(create_app(root=str(tmp_path))).get("/").text
+        for glyph in ("🚨", "⚠️", "🟡", "🔵", "ℹ️"):
+            assert glyph not in body
+
+    def test_trend_scale_with_two_runs(self, tmp_path):
+        for name, sev in (("run-1", ["low"]), ("run-2", ["low", "high"])):
+            (tmp_path / name).mkdir()
+            _write_results(tmp_path / name, self._payload(sev))
+        body = TestClient(create_app(root=str(tmp_path))).get("/?scan=" + str(tmp_path / "run-2")).text
+        assert "chart-y-max" in body
+        assert "1 findings" not in body

@@ -88,3 +88,16 @@ class TestContextBar:
         # with the finding count and a directory-derived project label.
         assert 'class="scan-context-bar"' in body
         assert "2 findings" in body
+
+
+class TestContextBarPath:
+    def test_bar_carries_scan_path(self, tmp_path):
+        body = TestClient(_app(tmp_path)).get("/").text
+        bar = body.split('class="scan-context-bar"', 1)[1].split("</div>", 1)[0]
+        assert "scb-path" in bar
+        assert "argus-results.json" in bar
+
+    @pytest.mark.parametrize("route", ["/", "/findings", "/log"])
+    def test_scan_crumbs_removed(self, tmp_path, route):
+        body = TestClient(_app(tmp_path)).get(route).text
+        assert "scan-crumbs" not in body
