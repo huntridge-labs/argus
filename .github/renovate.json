@@ -96,19 +96,6 @@
     },
     {
       "customType": "regex",
-      "description": "Actionlint version in Dockerfiles",
-      "managerFilePatterns": [
-        "docker/Dockerfile.*"
-      ],
-      "matchStrings": [
-        "ARG ACTIONLINT_VERSION=(?<currentValue>[\\d.]+)"
-      ],
-      "depNameTemplate": "actionlint",
-      "packageNameTemplate": "rhysd/actionlint",
-      "datasourceTemplate": "github-releases"
-    },
-    {
-      "customType": "regex",
       "description": "Opengrep version in Dockerfiles",
       "managerFilePatterns": [
         "docker/Dockerfile.*"

@@ -12,7 +12,6 @@ ARG TRIVY_VERSION=0.76.2
 ARG GRYPE_VERSION=0.122.1
 ARG SYFT_VERSION=1.57.2
 ARG GITLEAKS_VERSION=8.30.1
-ARG ACTIONLINT_VERSION=1.7.12
 ARG OPENGREP_VERSION=2.0.0
 ARG TARGETARCH
 
@@ -43,16 +42,14 @@ RUN set -eu && \
     tar -xzf /tmp/syft.tgz -C /usr/local/bin syft && \
     dl "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_${GL_ARCH}.tar.gz" /tmp/gitleaks.tgz && \
     tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks && \
-    dl "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_${GO_ARCH}.tar.gz" /tmp/actionlint.tgz && \
-    tar -xzf /tmp/actionlint.tgz -C /usr/local/bin actionlint && \
     dl "https://github.com/opengrep/opengrep/releases/download/v${OPENGREP_VERSION}/opengrep_linux_${OG_ARCH}" /tmp/opengrep && \
     install -m 0755 /tmp/opengrep /usr/local/bin/opengrep && \
-    rm -f /tmp/trivy.tgz /tmp/grype.tgz /tmp/syft.tgz /tmp/gitleaks.tgz /tmp/actionlint.tgz /tmp/opengrep
+    rm -f /tmp/trivy.tgz /tmp/grype.tgz /tmp/syft.tgz /tmp/gitleaks.tgz /tmp/opengrep
 
 # ---------------------------------------------------------------------------
 # Stage 2: Runtime image
 # ---------------------------------------------------------------------------
-FROM python:3.14.10-alpine@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+FROM python:3.14.10-alpine3.25@sha256:d5fe583f72c4f47abe7ba4c360cf54c02173371c090d1fd65d4a50e51e809fba
 
 LABEL org.opencontainers.image.source="https://github.com/huntridge-labs/argus"
 LABEL org.opencontainers.image.description="Argus CLI — all-in-one security scanning toolkit"
@@ -66,8 +63,12 @@ ARG BANDIT_VERSION=1.9.4
 ARG PYYAML_VERSION=6.0.4
 ARG ZIZMOR_VERSION=1.32.0
 
-# Install system packages and patch OS-level vulnerabilities
+# Install system packages and patch OS-level vulnerabilities. actionlint comes
+# from Alpine, not the upstream release binary: upstream is inactive and its
+# last build carries old Go stdlib CVEs, while Alpine rebuilds the package on
+# each Go security release (#663).
 RUN apk add --no-cache \
+    actionlint \
     clamav \
     clamav-libunrar \
     git && \
@@ -78,7 +79,6 @@ COPY --from=builder /usr/local/bin/trivy      /usr/local/bin/trivy
 COPY --from=builder /usr/local/bin/grype      /usr/local/bin/grype
 COPY --from=builder /usr/local/bin/syft       /usr/local/bin/syft
 COPY --from=builder /usr/local/bin/gitleaks   /usr/local/bin/gitleaks
-COPY --from=builder /usr/local/bin/actionlint /usr/local/bin/actionlint
 COPY --from=builder /usr/local/bin/opengrep   /usr/local/bin/opengrep
 
 # Install Python-based scanning tools (exact pins)
