@@ -17,7 +17,11 @@
         "threat-runtime-keylogging": {}
       },
       "path": "/tmp/tmpabc123/click",
-      "risk_score": {"score": 0.0, "label": "no_risks_detected", "findings_count": 2},
+      "risk_score": {
+        "score": 0.0,
+        "label": "no_risks_detected",
+        "findings_count": 2
+      },
       "risks": [],
       "package_version": "8.1.7"
     }

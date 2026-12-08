@@ -656,6 +656,94 @@
           },
           "additionalProperties": false
         },
+        "guarddog": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Run only these GuardDog rules.",
+              "examples": [
+                "threat-npm-preinstall-script,typosquatting"
+              ]
+            },
+            "exclude_rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "GuardDog rule names to skip.",
+              "examples": [
+                "bundled_binary"
+              ]
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Run this scanner. Disabled scanners are skipped.",
+              "default": true
+            },
+            "path": {
+              "type": "string",
+              "description": "Path to scan, relative to the repo root.",
+              "default": ".",
+              "examples": [
+                "src"
+              ]
+            },
+            "severity_threshold": {
+              "type": "string",
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ]
+                },
+                {
+                  "pattern": "^([cC][rR][iI][tT][iI][cC][aA][lL]|[hH][iI][gG][hH]|[mM][eE][dD][iI][uU][mM]|[lL][oO][wW]|[nN][oO][nN][eE])$"
+                }
+              ],
+              "description": "Fail the scan at or above this severity (overrides the global threshold)."
+            },
+            "config_file": {
+              "type": "string",
+              "description": "Path to the underlying tool's own config file."
+            },
+            "exclude": {
+              "type": "string",
+              "description": "Comma-separated paths/globs to skip.",
+              "examples": [
+                "tests,docs,*.min.js"
+              ]
+            },
+            "skip_check": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Comma-separated rule IDs to drop from results. Passed to the tool when it has a skip flag; filtered after the scan otherwise.",
+              "examples": [
+                "AVD-AWS-0017,CKV_AWS_1"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
         "kics": {
           "type": [
             "object",
