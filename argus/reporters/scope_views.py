@@ -29,7 +29,12 @@ def _scope_summary(summary: ScanSummary, scope: str) -> ScanSummary:
                 findings=kept,
                 metadata=dict(result.metadata or {}),
             ))
-    return ScanSummary(results=results, scan_context=summary.scan_context)
+    return ScanSummary(
+        results=results,
+        severity_threshold=summary.severity_threshold,
+        scanner_thresholds=dict(summary.scanner_thresholds),
+        scan_context=summary.scan_context,
+    )
 
 
 def write_scope_views(summary: ScanSummary, output_dir, formats=None) -> list[Path]:

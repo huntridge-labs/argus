@@ -179,10 +179,10 @@ runs:
           done <<< "$APP_ENV"
         fi
 
-        # Pass severity threshold to SDK
-        if [ "$FAIL_ON_SEVERITY" != "none" ]; then
-          CMD="$CMD --severity-threshold $FAIL_ON_SEVERITY"
-        fi
+        # Always pass the threshold, `none` included: without -s the CLI
+        # falls back to argus.yml's threshold (ADR-628), and this action's
+        # input is the threshold the workflow asked for.
+        CMD="$CMD --severity-threshold ${FAIL_ON_SEVERITY:-none}"
 
         # Run scan (exit code 1 = findings above threshold)
         SCAN_EXIT=0
@@ -248,7 +248,7 @@ runs:
 
     - name: Comment PR with ZAP results
       if: github.event_name == 'pull_request' && inputs.post_pr_comment == 'true'
-      uses: huntridge-labs/argus/.github/actions/comment-pr@1.15.2-rc.0
+      uses: huntridge-labs/argus/.github/actions/comment-pr@1.16.0
       with:
         summary_file: scanner-summaries/zap.md
         comment_marker: zap-dast-comment-${{ inputs.job_id }}

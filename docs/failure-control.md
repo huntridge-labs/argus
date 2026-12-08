@@ -14,27 +14,61 @@ By default, security scanners report findings but do not fail. Use `severity_thr
 
 ### SDK (argus.yml)
 
-Set `severity_threshold` in your config file or via CLI flag:
+Set `reporting.severity_threshold` in your config file or via CLI flag:
 
 ```yaml
 # argus.yml
 scanners:
-  - gitleaks
-  - bandit
+  gitleaks: {}
+  bandit: {}
 
-severity_threshold: high  # Fail on HIGH or CRITICAL findings
+reporting:
+  severity_threshold: high  # Fail on HIGH or CRITICAL findings
 ```
 
 ```bash
 python -m argus scan --config argus.yml --severity-threshold high
 ```
 
+A scanner can have its own threshold, which replaces the global one for that scanner's findings. `none` means that scanner never fails the scan:
+
+```yaml
+reporting:
+  severity_threshold: high
+scanners:
+  gitleaks:
+    severity_threshold: low    # fail on any secret
+  osv:
+    severity_threshold: none   # report dependency findings, never fail on them
+  bandit: {}                   # uses the global threshold
+```
+
+`--severity-threshold` on the command line sets the threshold for the whole run and replaces both the global and the per-scanner thresholds. The same rules apply to `argus scan container` (per-scanner key `scanners.container.severity_threshold`) and `argus scan zap` (`scanners.zap.severity_threshold`) when an `argus.yml` exists. Without one, those two commands fail only when `--severity-threshold` is given, while a source scan uses the auto-detected config's `high` threshold.
+
+> [!IMPORTANT]
+> **Upgrading from 1.15.x: scans that passed may now fail.** Two thresholds in `argus.yml` used to be ignored and now set the exit code:
+>
+> - **`argus scan container` and `argus scan zap` honour `argus.yml`.** If it sets `reporting.severity_threshold`, these commands now exit 1 on findings at or above it. Before, they failed only when `--severity-threshold` was given.
+> - **Per-scanner thresholds apply.** `scanners.<name>.severity_threshold` was accepted but never changed the exit code. A scanner set stricter than the global threshold can now fail a scan that used to pass.
+>
+> To keep the old behaviour for a scanner, set its threshold to `none`. It still reports findings but never fails the scan:
+>
+> ```yaml
+> scanners:
+>   container:
+>     severity_threshold: none
+>   zap:
+>     severity_threshold: none
+> ```
+>
+> Or pass `--severity-threshold none` for a single run.
+
 ### Composite Actions (GitHub Actions)
 
 Set the `fail_on_severity` input on each action:
 
 ```yaml
-- uses: huntridge-labs/argus/.github/actions/scanner-bandit@1.15.2-rc.0
+- uses: huntridge-labs/argus/.github/actions/scanner-bandit@1.16.0
   with:
     fail_on_severity: high  # Fail on HIGH or CRITICAL findings
 ```
@@ -168,11 +202,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: huntridge-labs/argus/.github/actions/scanner-bandit@1.15.2-rc.0
+      - uses: huntridge-labs/argus/.github/actions/scanner-bandit@1.16.0
         with:
           fail_on_severity: high
 
-      - uses: huntridge-labs/argus/.github/actions/scanner-gitleaks@1.15.2-rc.0
+      - uses: huntridge-labs/argus/.github/actions/scanner-gitleaks@1.16.0
         with:
           fail_on_severity: critical
         env:
@@ -230,7 +264,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: huntridge-labs/argus/.github/actions/scanner-bandit@1.15.2-rc.0
+      - uses: huntridge-labs/argus/.github/actions/scanner-bandit@1.16.0
         with:
           fail_on_severity: high
     continue-on-error: true  # Don't block merge

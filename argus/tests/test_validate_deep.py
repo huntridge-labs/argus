@@ -356,12 +356,8 @@ def config_with_deep_surface(tmp_path):
     fixture must not generate fatal errors.
     """
     cfg = tmp_path / "argus.yml"
-    # NB: ``containers.output_dir`` is defined in the JSON schema but
-    # the in-tree Python validator (_CONTAINERS_KEYS) hasn't been
-    # updated to allow it — pre-existing drift between
-    # argus-config.schema.json and argus/core/schema.py that's not in
-    # scope for this PR. The fixture sticks to keys both validators
-    # accept so the test runs against a clean schema-pass baseline.
+    # Both validators take their keys from argus/core/config_options.py
+    # (ADR-622), so containers.output_dir is valid in each.
     cfg.write_text(
         "# yaml-language-server: $schema=https://example.invalid/schema.json\n"
         "scanners:\n"
@@ -372,6 +368,7 @@ def config_with_deep_surface(tmp_path):
         "  registry_map:\n"
         "    docker.io: hub-mirror.corp\n"
         "containers:\n"
+        "  output_dir: ./container-results\n"
         "  search_paths:\n"
         "    - ./src\n"
         "  images:\n"

@@ -1,3 +1,3 @@
 """Argus Security Scanner SDK."""
 
-__version__ = "1.15.2-rc.0"
+__version__ = "1.16.0"

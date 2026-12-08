@@ -204,7 +204,12 @@ def _warn_unmatched_ignore_rules(summary, config: dict) -> None:
 
     # Only judge rules for tools that actually scanned: selected, and
     # neither errored nor skipped (degraded) on at least one image.
-    selected = set(config.get("scanners") or DEFAULT_SUB_SCANNERS)
+    raw = config.get("scanners") or DEFAULT_SUB_SCANNERS
+    # A comma-separated string is valid config (validate_sub_scanners
+    # accepts it); set() on it would give single characters.
+    if isinstance(raw, str):
+        raw = raw.split(",")
+    selected = {str(s).strip().lower() for s in raw}
     results = list(getattr(summary, "results", []))
     ran = {
         tool for tool in ("trivy", "grype")
@@ -942,7 +947,8 @@ def _build_scan_parser(subparsers: argparse._SubParsersAction, parent: argparse.
         "--severity-threshold", "-s",
         choices=SEVERITY_CHOICES,
         default=None,
-        help="Fail threshold severity level (default: from config)",
+        help="Fail threshold severity level for every scanner; replaces argus.yml's "
+             "global and per-scanner thresholds (default: from config)",
     )
     scan_parser.add_argument(
         "--format", "-f",
@@ -1800,6 +1806,83 @@ def _is_container_lifecycle(args: argparse.Namespace) -> bool:
     )
 
 
+def _read_config_file(args: argparse.Namespace) -> tuple[str | None, dict]:
+    """Find and read argus.yml: ``--config`` if given, else the default names.
+
+    Returns ``(path, mapping)``; ``(None, {})`` when there's no file. Raises
+    ``ValueError`` with an actionable message when the file is missing,
+    isn't valid YAML, or isn't a mapping.
+    """
+    config_path = getattr(args, "config", None)
+    if not config_path:
+        from argus.core.config import _DEFAULT_CONFIG_NAMES
+        for candidate in _DEFAULT_CONFIG_NAMES:
+            if Path(candidate).is_file():
+                config_path = candidate
+                break
+    if not config_path:
+        return None, {}
+
+    try:
+        import yaml
+        from argus.core.config import load_strict_yaml
+        with open(config_path, "r", encoding="utf-8") as fh:
+            file_config = load_strict_yaml(fh) or {}
+    except FileNotFoundError as exc:
+        raise ValueError(f"Config file not found: {config_path}") from exc
+    except yaml.YAMLError as exc:
+        raise ValueError(
+            f"Config file YAML parse error in {config_path}: {exc}"
+        ) from exc
+    except (OSError, UnicodeDecodeError) as exc:
+        # A directory, no read permission, or not UTF-8.
+        raise ValueError(f"Could not read config file {config_path}: {exc}") from exc
+
+    if not isinstance(file_config, dict):
+        raise ValueError(
+            f"{config_path} is not a YAML mapping; expected an object "
+            "at the top level."
+        )
+    return config_path, file_config
+
+
+def _config_severity_threshold(file_config: dict, scanner: str):
+    """argus.yml's fail threshold for ``scanner``'s findings (ADR-628).
+
+    ``scanners.<scanner>.severity_threshold`` when set (``none`` or no value
+    means never fail), otherwise ``reporting.severity_threshold``. Returns
+    a ``Severity`` or None. Raises ``ValueError`` for a value that isn't a
+    severity, which ``argus validate`` would also reject.
+    """
+    from argus.core.config import ArgusConfig
+    from argus.core.config_options import SEVERITY_LEVELS
+
+    subset = {k: file_config[k] for k in ("reporting", "scanners") if isinstance(file_config.get(k), dict)}
+    # The same values argus validate accepts: Severity.from_string would
+    # also take aliases such as "warning", which a source scan rejects.
+    scanner_block = (subset.get("scanners") or {}).get(scanner)
+    for where, block in (("reporting", subset.get("reporting")), (f"scanners.{scanner}", scanner_block)):
+        value = block.get("severity_threshold") if isinstance(block, dict) else None
+        if value is not None and str(value).strip().lower() not in SEVERITY_LEVELS:
+            raise ValueError(
+                f"{where}.severity_threshold: '{value}' is not a severity. "
+                f"Use one of: {', '.join(SEVERITY_LEVELS)}."
+            )
+
+    config = ArgusConfig.from_dict(subset)
+    per_scanner = config.scanner_thresholds()
+    return per_scanner[scanner] if scanner in per_scanner else config.reporting.severity_threshold
+
+
+def _run_severity_threshold(args: argparse.Namespace, config_threshold):
+    """The threshold for this run: ``--severity-threshold`` beats argus.yml (ADR-628)."""
+    flag = getattr(args, "severity_threshold", None)
+    if flag:
+        from argus.core.models import Severity
+        return None if flag == "none" else Severity.from_string(flag)
+    return config_threshold
+
+
 def _load_container_config(args: argparse.Namespace) -> dict:
     """Build the container-scan config from --config + CLI overrides.
 
@@ -1817,40 +1900,13 @@ def _load_container_config(args: argparse.Namespace) -> dict:
     YAML/engine path.
     """
     config: dict = {}
-    config_path = getattr(args, "config", None)
 
     # When --config wasn't supplied, auto-detect argus.yml the same way
-    # ``argus scan`` (source) does. Source scans have always done this;
-    # the container subcommand used to require an explicit --config,
-    # which made config-driven container scans feel inconsistent with
-    # the rest of the CLI. Search the project root for the canonical
-    # filenames; if none exist, fall through with no config (CLI flags
-    # alone may still supply targets).
-    if not config_path:
-        from argus.core.config import _DEFAULT_CONFIG_NAMES
-        for candidate in _DEFAULT_CONFIG_NAMES:
-            if Path(candidate).is_file():
-                config_path = candidate
-                break
+    # ``argus scan`` (source) does; with no file, CLI flags alone may
+    # still supply targets.
+    config_path, file_config = _read_config_file(args)
 
     if config_path:
-        try:
-            import yaml
-            from argus.core.config import load_strict_yaml
-            with open(config_path, "r", encoding="utf-8") as fh:
-                file_config = load_strict_yaml(fh) or {}
-        except FileNotFoundError as exc:
-            raise ValueError(f"Config file not found: {config_path}") from exc
-        except yaml.YAMLError as exc:
-            raise ValueError(
-                f"Config file YAML parse error in {config_path}: {exc}"
-            ) from exc
-
-        if not isinstance(file_config, dict):
-            raise ValueError(
-                f"{config_path} is not a YAML mapping; expected an object "
-                "at the top level."
-            )
         containers_section = file_config.get("containers", {})
         if not isinstance(containers_section, dict):
             raise ValueError(
@@ -1859,6 +1915,15 @@ def _load_container_config(args: argparse.Namespace) -> dict:
                 "containers:\n  images:\n    - image: <ref>\n  discover: true"
             )
         config = dict(containers_section)
+
+        # argus.yml's fail threshold for container findings (ADR-628), so
+        # the exit code honours it when --severity-threshold isn't given.
+        # With the flag set it's never used, so don't let a bad value in it
+        # stop the scan. Synthetic key, like ``_reporting_keep_raw`` below.
+        if not getattr(args, "severity_threshold", None):
+            config["_config_severity_threshold"] = _config_severity_threshold(
+                file_config, "container",
+            )
 
         # Pull ``reporting.keep_raw`` from the same file so the
         # container handler honors the unified config knob — same
@@ -2002,6 +2067,9 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
 
     # Override config with CLI arguments
     if args.severity_threshold:
+        # The flag sets the threshold for the whole run, per-scanner
+        # thresholds in argus.yml included (ADR-628).
+        config.clear_scanner_thresholds()
         if args.severity_threshold == "none":
             config.reporting.severity_threshold = None
         else:
@@ -2189,11 +2257,13 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
                         per_summary = _ScanSummary(
                             results=[],
                             severity_threshold=config.reporting.severity_threshold,
+                            scanner_thresholds=config.scanner_thresholds(),
                         )
                     per_file_summaries.append((info, per_summary))
             summary = _merge_sbom_summaries(
                 per_file_summaries,
                 severity_threshold=config.reporting.severity_threshold,
+                scanner_thresholds=config.scanner_thresholds(),
             )
             if sbom_batch_failures:
                 log.warning(
@@ -2613,7 +2683,7 @@ def _sbom_planned_scanners(sbom_files, capable, requested_scanner):
     return sorted(names), notes
 
 
-def _merge_sbom_summaries(per_file_summaries, severity_threshold):
+def _merge_sbom_summaries(per_file_summaries, severity_threshold, scanner_thresholds=None):
     """Collapse per-SBOM ScanSummary objects into a single ScanSummary.
 
     For each scanner we end up with one ScanResult whose findings span
@@ -2660,6 +2730,7 @@ def _merge_sbom_summaries(per_file_summaries, severity_threshold):
     return ScanSummary(
         results=merged_results,
         severity_threshold=severity_threshold,
+        scanner_thresholds=scanner_thresholds or {},
         scan_context=_ScanContext.capture(),
     )
 
@@ -2873,16 +2944,17 @@ def _cmd_container_scan(
             file=sys.stderr,
         )
         exit_code = EXIT_ERROR
-    elif args.severity_threshold and args.severity_threshold != "none":
-        from argus.core.models import Severity
-        threshold = Severity.from_string(args.severity_threshold)
-        exit_code = EXIT_SUCCESS
-        for r in summary.results:
-            if any(f.severity >= threshold for f in r.combined_findings):
-                exit_code = EXIT_FINDINGS
-                break
     else:
+        threshold = _run_severity_threshold(
+            args, config.get("_config_severity_threshold"),
+        )
         exit_code = EXIT_SUCCESS
+        if threshold is not None and any(
+            f.severity >= threshold
+            for r in summary.results
+            for f in r.combined_findings
+        ):
+            exit_code = EXIT_FINDINGS
 
     # Finalize the audit manifest with the canonical summary so the
     # archived ``argus-audit.json`` reflects what actually ran. Same
@@ -2908,6 +2980,21 @@ def _cmd_container_scan(
 def _cmd_dast_scan(args: argparse.Namespace) -> int:
     """Run DAST scanning lifecycle (start target, scan with ZAP, cleanup)."""
     from argus.dast import DastEngine
+
+    # argus.yml's fail threshold for zap findings (ADR-628). --severity-threshold
+    # wins outright, and the threshold is all a ZAP scan reads from argus.yml,
+    # so with the flag set the file isn't read and a broken one can't stop the
+    # scan. Otherwise read it first, so a broken file fails before an output
+    # directory is made or a scan runs.
+    if getattr(args, "severity_threshold", None):
+        threshold = _run_severity_threshold(args, None)
+    else:
+        try:
+            _, file_config = _read_config_file(args)
+            threshold = _config_severity_threshold(file_config, "zap")
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return EXIT_ERROR
 
     base_dir = args.output_dir or "./argus-results"
     if getattr(args, "no_timestamp", False):
@@ -2979,9 +3066,7 @@ def _cmd_dast_scan(args: argparse.Namespace) -> int:
             get_reporter("sarif").report(ScanSummary(results=results), output_dir)
 
     # Exit code
-    if args.severity_threshold and args.severity_threshold != "none":
-        from argus.core.models import Severity
-        threshold = Severity.from_string(args.severity_threshold)
+    if threshold is not None:
         for r in summary.results:
             for f in r.findings:
                 if f.severity >= threshold:

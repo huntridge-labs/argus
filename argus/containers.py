@@ -31,7 +31,7 @@ OFFICIAL_IMAGES = {
     "syft": "anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a",
     "gitleaks": "zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f",
     "clamav": "clamav/clamav:1.5.4@sha256:7054e3f34308c384ea43cd786ea17abf899bd44af40af9f1b099853d7a5c214e",
-    "checkov": "bridgecrew/checkov:3.4.6@sha256:b4b7e9d419ddb9ae7a257678ee39cb5d9e5569f604723297dd9cec7fd4571bff",
+    "checkov": "bridgecrew/checkov:3.4.11@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566",
     # KICS (Checkmarx) multi-format IaC scanner. Pinned to a semver tag:
     # ``:latest`` moves on every upstream push (2026-10-21), which breaks
     # the tag@digest manifest check even when the digest is unchanged.
@@ -77,10 +77,10 @@ OFFICIAL_IMAGES = {
 # Custom images built and published by Argus to ghcr.io/huntridge-labs/argus/
 # Versions managed by release-it regex bumper
 CUSTOM_IMAGES = {
-    "bandit": "ghcr.io/huntridge-labs/argus/scanner-bandit:1.15.2-rc.0@sha256:3d8c58ff33d884fa80941fe622a3abc50cef330d05a0e9f94d25e538f5b24d9d",
-    "semgrep": "ghcr.io/huntridge-labs/argus/scanner-opengrep:1.15.2-rc.0@sha256:7b13649f7db564cc6a2bc24866fdacf07f7fced8d71ffeb99afebefbdf9d632f",
-    "supply-chain": "ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.15.2-rc.0@sha256:8d66e9b61ddf3129b1cf1b8fc4abf063f3aa2bcc6076b028895382555ef9bebe",
-    "cli": "ghcr.io/huntridge-labs/argus/cli:1.15.2-rc.0@sha256:d0914e7eabc21cd5cbfac6ce0af4a8f81ac50177566e868956f59a71fd722114",
+    "bandit": "ghcr.io/huntridge-labs/argus/scanner-bandit:1.16.0@sha256:3d8c58ff33d884fa80941fe622a3abc50cef330d05a0e9f94d25e538f5b24d9d",
+    "semgrep": "ghcr.io/huntridge-labs/argus/scanner-opengrep:1.16.0@sha256:7b13649f7db564cc6a2bc24866fdacf07f7fced8d71ffeb99afebefbdf9d632f",
+    "supply-chain": "ghcr.io/huntridge-labs/argus/scanner-supply-chain:1.16.0@sha256:8d66e9b61ddf3129b1cf1b8fc4abf063f3aa2bcc6076b028895382555ef9bebe",
+    "cli": "ghcr.io/huntridge-labs/argus/cli:1.16.0@sha256:46d54a86e052f84f53249db3bf931227190ef832ee37702f904c596f4df68a9e",
     # PRE-MERGE PREVIEW. The MUMPS scanner image is published from the
     # feat/scanner-m-mumps branch under the mutable ``mumps-preview`` tag
     # so testers can run ``argus scan mumps`` with zero local toolchain
@@ -90,7 +90,7 @@ CUSTOM_IMAGES = {
     # rewrites this line to the versioned ``scanner-mumps:<version>`` tag
     # + release digest. The digest pin below is still the content-hash
     # gate the manifest check verifies.
-    "mumps": "ghcr.io/huntridge-labs/argus/scanner-mumps:1.15.2-rc.0@sha256:9010a0458306f4da38782746d871374487fb47c4be2fcc58f9b0049ad808f026",
+    "mumps": "ghcr.io/huntridge-labs/argus/scanner-mumps:1.16.0@sha256:2d7e2972e61fc19247ec97000f365e476735955150118b5fc5762215ae53d11c",
 }
 
 

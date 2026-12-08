@@ -818,7 +818,7 @@ data_flow:
       behavior: Each scanner can post its own PR comment
       control: 'Set post_pr_comment: true in action inputs'
       use_case: Single scanner workflows, focused scanning
-      example: "- uses: huntridge-labs/argus/.github/actions/scanner-bandit@1.15.2-rc.0  with:\n    post_pr_comment:\
+      example: "- uses: huntridge-labs/argus/.github/actions/scanner-bandit@1.16.0  with:\n    post_pr_comment:\
         \ true  # Posts individual Bandit PR comment\n"
     implementation:
       comment_action: .github/actions/comment-pr/action.yml
@@ -1156,7 +1156,7 @@ directory_structure:
   tests/fixtures/: Shared test data
   docs/: Detailed documentation
   docs/config-reference.md: Full argus.yml configuration specification
-  argus-config.schema.json: JSON Schema for argus.yml validation and IDE support
+  argus-config.schema.json: JSON Schema for argus.yml editor support, generated from argus/core/config_options.py
   hardening-dagger/: Python reporting utility (separate module)
 constraints:
   technical:

@@ -135,7 +135,7 @@ browser = [
 # Language(path, name) API and the >=0.22 Language(<pointer>) + Parser(lang)
 # API (#248), so the binding floats across the tested 0.20–0.26 range; the
 # <0.27 ceiling just bounds it to versions CI has exercised.
-mumps = ["tree-sitter>=0.20,<0.27"]
+mumps = ["tree-sitter>=0.27,<0.28"]
 # All optional features
 all = ["argus-security[ai,completion,mcp,terminal,browser,mumps]"]
 
@@ -196,9 +196,12 @@ dev = [
     # The ceiling has since been walked forward one verified release at a
     # time; Renovate's pep621 manager widens it the same way when a release
     # lands outside the range.
-    "coverage>=7.17.4,<7.17.5",
+    "coverage>=7.17.5,<7.17.6",
     # Dead-fixture check in the Unit Tests workflow.
     "pytest-deadfixtures>=3.1.0",
+    # Validates argus.yml examples against the generated editor schema
+    # (argus/tests/test_config_declarations.py, ADR-622).
+    "jsonschema>=4.26.0",
     # Container name sanitization (parse-container-config action scripts and
     # their tests).
     "python-slugify>=9.1.3",
