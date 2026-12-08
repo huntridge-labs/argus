@@ -54,7 +54,9 @@ OFFICIAL_IMAGES = {
     # lint-shell via shellcheck. The koalaman/shellcheck-alpine image is
     # the official multi-arch distribution (~3 MB). shellcheck is GPL-3.0
     # but runs container-isolated, so the licence never touches Argus.
-    "shellcheck": "koalaman/shellcheck-alpine:stable@sha256:c82fe42504fbc9fc68f15d36638e5ee2324ebb8b94e96a3c4e395bf361c49183",
+    # Pinned to a version tag: ``:stable`` moves on every upstream release
+    # (v0.12.0, 2026-12-03), which breaks the tag@digest manifest check.
+    "shellcheck": "koalaman/shellcheck-alpine:v0.12.0@sha256:6c27438a73fe4eefccc8ec6043f212f3fa13c29d7588abc24338ecd11c4245dd",
     # gosec — Go-native SAST. The securego/gosec image tags ``:latest``
     # mutably, so the digest pin below is the content-hash gate that
     # protects us between Renovate-driven bumps.
