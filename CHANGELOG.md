@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [1.16.1](https://github.com/huntridge-labs/argus/compare/1.16.0...1.16.1) (2026-12-08)
+
+### Bug Fixes
+
+* **containers:** pin shellcheck to v0.12.0 instead of :stable ([#662](https://github.com/huntridge-labs/argus/issues/662)) ([67efc4a](https://github.com/huntridge-labs/argus/commit/67efc4a8decb6d0c821917ed54a7440fb9ae8f74)), closes [#661](https://github.com/huntridge-labs/argus/issues/661)
+
+### Dependencies
+
+* **deps:** bump the npm-minor-patch group across 1 directory with 2 updates ([#660](https://github.com/huntridge-labs/argus/issues/660)) ([0dcd40b](https://github.com/huntridge-labs/argus/commit/0dcd40bb56b2a524c85ef2fb34bc1fab3a8e39da))
+* **deps:** Update container-images ([#659](https://github.com/huntridge-labs/argus/issues/659)) ([d7b6470](https://github.com/huntridge-labs/argus/commit/d7b64709bb756d0865fae798a37f4a2b01726573))
+* **deps:** Update dependency filelock to v4.3.0 [SECURITY] ([#658](https://github.com/huntridge-labs/argus/issues/658)) ([830f311](https://github.com/huntridge-labs/argus/commit/830f311bde522c92b806a6eceb85a4afd9baadc6))
+
+
 ## [1.16.0](https://github.com/huntridge-labs/argus/compare/1.15.2-rc.0...1.16.0) (2026-12-02)
 
 ### Features
