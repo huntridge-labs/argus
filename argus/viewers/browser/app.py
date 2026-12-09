@@ -205,6 +205,19 @@ def _scan_metadata(scan_summary, resolved: Path | None) -> dict | None:
     }
 
 
+def _scanner_bars(breakdown: list[tuple[str, int]]) -> list[dict]:
+    """Rows for the "By scanner" card: name, count and bar length (0-100).
+
+    Bar length is relative to the biggest scanner, so the top row always
+    fills its track.
+    """
+    top = max((count for _, count in breakdown), default=0)
+    return [
+        {"name": name, "count": count, "pct": round(count * 100 / top, 1) if top else 0}
+        for name, count in breakdown
+    ]
+
+
 def _context_bar(scan_summary, resolved: Path | None) -> dict | None:
     """Persistent scan-context strip for the sticky bar under the header (B0 IA).
 
@@ -457,7 +470,9 @@ def create_app(
 
         Dependency-free (``argus.core.svg_charts`` over ``argus.core.trends``
         data): a severity donut, a findings-over-time trend (from the run
-        history that powers the header dropdown), and a by-scanner bar chart.
+        history that powers the header dropdown), and by-scanner bar rows.
+        The scanner rows are HTML so their text stays a fixed size; only the
+        bar itself is a stretched SVG.
         ``total`` is the summary's authoritative finding count, shown in the
         donut centre so it always matches the "Total findings" card. The
         trend is omitted with fewer than two runs.
@@ -468,7 +483,7 @@ def create_app(
                 trends.severity_breakdown(findings), size=180, center=total,
             ),
             "trend": svg_charts.trend_line(series, width=300, height=90) if len(series) >= 2 else "",
-            "scanners": svg_charts.bar_chart(trends.scanner_breakdown(findings)[:6], width=340),
+            "scanners": _scanner_bars(trends.scanner_breakdown(findings)[:6]),
         }
 
     @app.get("/", response_class=HTMLResponse)

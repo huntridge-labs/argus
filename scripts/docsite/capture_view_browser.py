@@ -7,8 +7,8 @@ Chrome** (already on the machine — no Playwright / extra dependency) to
 screenshot each page into ``docs/images/browser/``.
 
 Screenshots are captured with ``--force-prefers-reduced-motion`` so they're
-deterministic: the count-up snaps to its final value and the chart draw-on
-settles, rather than catching an animation mid-frame. That also means the
+deterministic: the chart draw-on settles, rather than catching an animation
+mid-frame. That also means the
 images show the accessible, reduced-motion rendering.
 
 Usage::

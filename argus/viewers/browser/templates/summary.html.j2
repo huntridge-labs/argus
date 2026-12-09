@@ -52,13 +52,13 @@
   <div class="cards">
     <a class="card" href="/findings{% if scan_param %}?scan={{ scan_param | urlencode }}{% endif %}" data-cmd="View all findings">
       <div class="label">Total findings</div>
-      <div class="value" data-count="{{ summary.total }}">{{ summary.total }}</div>
+      <div class="value">{{ summary.total }}</div>
     </a>
     {% for sev in ["critical", "high", "medium", "low", "info"] %}
       {% set count = summary.by_severity.get(sev, 0) %}
       <a class="card {{ sev }}{% if not count %} is-zero{% endif %}" href="{{ findings_link('min_severity', sev) | trim }}" data-cmd="{{ sev.capitalize() }} findings">
         <div class="label"><span class="sev-mark sev-mark-{{ sev }}" aria-hidden="true"></span>{{ sev.capitalize() }}</div>
-        <div class="value" data-count="{{ count }}">{{ count }}</div>
+        <div class="value">{{ count }}</div>
       </a>
     {% endfor %}
   </div>
@@ -84,7 +84,13 @@
       {% endif %}
       <div class="chart-card chart-scanners">
         <h3>By scanner</h3>
-        <div class="chart">{{ charts.scanners | safe }}</div>
+        <ul class="bar-list">
+          {% for row in charts.scanners %}
+            <li><span class="bar-name">{{ row.name }}</span>
+                <svg class="bar-track" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="bar-fill" width="{{ row.pct }}" height="8" rx="1"/></svg>
+                <span class="bar-n">{{ row.count }}</span></li>
+          {% endfor %}
+        </ul>
       </div>
     </section>
   {% endif %}
@@ -151,6 +157,7 @@
           {%- endif %}
         </dl>
         {% if metadata.scanners %}
+          <div class="scan-metadata-table">
           <table class="scan-metadata-scanners">
             <caption class="sr-only">Per-scanner execution details.</caption>
             <thead>
@@ -191,6 +198,7 @@
               {% endfor %}
             </tbody>
           </table>
+          </div>
         {% endif %}
       </div>
     </details>
@@ -256,10 +264,6 @@
     </section>
   {% endif %}
 
-  {#- Animated count-up for the stat cards + chart draw-on trigger.
-      Vanilla, external (strict CSP blocks inline JS); no-ops and leaves the
-      SSR numbers intact under prefers-reduced-motion or no-JS. -#}
-  <script src="/static/count-up.js" defer></script>
 
 {% endif %}
 

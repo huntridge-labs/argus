@@ -317,7 +317,8 @@ summary::-webkit-details-marker { display: none; }
 .scan-metadata-file dt { color: var(--fg-muted); font-weight: 500; }
 .scan-metadata-file dd { margin: 0; overflow-wrap: anywhere; }
 .scan-metadata-file code { background: transparent; padding: 0; color: var(--fg); }
-.scan-metadata-scanners { margin-top: var(--s2); font-size: var(--text-sm); }
+.scan-metadata-table { overflow-x: auto; margin-top: var(--s2); }
+.scan-metadata-scanners { font-size: var(--text-sm); }
 .scan-metadata-scanners th, .scan-metadata-scanners td { padding: .45rem .7rem; }
 .scan-metadata-digest {
   display: inline-block; max-width: 22rem; overflow: hidden; text-overflow: ellipsis;
@@ -358,16 +359,17 @@ summary::-webkit-details-marker { display: none; }
 .product-row .top li strong { color: var(--fg); font-family: var(--font-mono); }
 
 /* Charts */
-.charts { display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(16rem, 1.2fr) minmax(16rem, 1.2fr); gap: var(--gap); margin: var(--s4) 0 var(--s5); }
-.charts-solo { grid-template-columns: 1fr; }
-@media (max-width: 960px) { .charts { grid-template-columns: 1fr; } }
+/* Cards sit side by side while each can be 20rem wide, then stack. The cap
+   keeps them from stretching across a wide screen. */
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: var(--gap); max-width: 64rem; margin: var(--s4) 0 var(--s5); }
+.charts-solo { grid-template-columns: 1fr; max-width: 32rem; }
 .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s3) var(--s4) var(--s4); min-width: 0; }
 .chart-card h3 { margin: 0 0 var(--s3); }
-.chart-card .chart { display: flex; justify-content: center; }
+.chart-card .chart { display: flex; justify-content: flex-start; }
 .chart-card svg { max-width: 100%; height: auto; }
-.chart-severity .chart { display: flex; align-items: center; gap: var(--s4); }
+.chart-severity .chart { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); }
 .chart-severity svg { width: 7.5rem; flex: none; }
-.chart-legend { list-style: none; margin: 0; padding: 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.chart-legend { flex: 1 1 9rem; list-style: none; margin: 0; padding: 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .chart-legend li { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; column-gap: var(--s2); padding: 2px 0; }
 .chart-legend-n { text-align: right; }
 .chart-legend-pct { color: var(--fg-muted); min-width: 3ch; text-align: right; }
@@ -384,9 +386,15 @@ summary::-webkit-details-marker { display: none; }
 .chart-trend svg { width: 100%; height: auto; }
 .chart-y, .chart-x { font: var(--text-xs) var(--font-mono); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
 .chart-x { display: flex; justify-content: space-between; gap: var(--s2); margin-top: var(--s1); }
+.chart-x span { white-space: nowrap; }
 .chart-x span:first-child, .chart-x span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chart-scanners .chart { justify-content: flex-start; }
-.chart-scanners svg { width: 100%; height: auto; }
+/* By scanner: HTML rows so text stays a fixed size; only the bar stretches. */
+.bar-list { list-style: none; margin: 0; padding: 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.bar-list li { display: grid; grid-template-columns: minmax(0, 10rem) minmax(3rem, 1fr) auto; align-items: center; column-gap: var(--s2); padding: 3px 0; }
+.bar-name { font-family: var(--font-mono); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-list .bar-track { display: block; width: 100%; height: 8px; max-width: none; background: var(--surface-alt); border-radius: 1px; }
+.bar-fill { fill: var(--accent-dim); }
+.bar-n { min-width: 3ch; text-align: right; color: var(--fg-muted); }
 
 /* Zero findings: a confident clean state instead of hollow charts. */
 .clean-state { display: flex; align-items: center; gap: var(--s4); padding: var(--s5); margin: var(--s4) 0; border: 1px solid var(--border); border-left: 3px solid var(--accent-dim); border-radius: var(--radius); background: var(--surface); }
@@ -597,4 +605,10 @@ tbody tr:hover td, tbody tr:has(.finding-detail[open]) td { background: var(--su
 .log-level-error    .log-level,
 .log-level-critical .log-level { color: var(--crit-fg); font-weight: 700; }
 .log-empty { color: var(--fg-muted); font-style: italic; margin: var(--s4) 0; }
+/* Narrow screens: level, time and logger on one line, message full width below. */
+@media (max-width: 600px) {
+  .log-line { grid-template-columns: 7ch 10ch minmax(0, 1fr); padding: var(--s1) var(--s3); }
+  .log-logger { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log-line > .log-msg { grid-column: 1 / -1; grid-row: 2; }
+}
 /* ==== END diff, log, picker ==== */

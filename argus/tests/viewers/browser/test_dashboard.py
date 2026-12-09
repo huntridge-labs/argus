@@ -186,7 +186,8 @@ class TestDashboardRoute:
         assert "argus-results.json" in resp.text
 
     def test_renders_charts(self, tmp_path):
-        # Phase B1: the dashboard renders inline SVG charts + count-up hooks.
+        # Phase B1: the dashboard renders inline SVG charts. The count-up
+        # animation was dropped with the other decorative motion (#665).
         _write_results(tmp_path, _sample_payload())
         app = create_app(root=str(tmp_path))
         resp = TestClient(app).get("/")
@@ -194,8 +195,18 @@ class TestDashboardRoute:
         assert 'class="charts"' in resp.text
         assert "chart-card" in resp.text
         assert "<svg" in resp.text                 # severity donut + scanner bars
-        assert 'data-count="1"' in resp.text        # count-up hook on the total card
-        assert "count-up.js" in resp.text
+        assert "data-count=" not in resp.text
+        assert "count-up.js" not in resp.text
+
+    def test_scanner_bars_are_html_rows(self, tmp_path):
+        # Text in the By scanner card must not scale with the window, so the
+        # name and count are HTML and only the bar is a stretched SVG.
+        _write_results(tmp_path, _sample_payload())
+        resp = TestClient(create_app(root=str(tmp_path))).get("/")
+        assert '<ul class="bar-list">' in resp.text
+        assert '<span class="bar-name">' in resp.text
+        assert 'preserveAspectRatio="none"' in resp.text
+        assert '<rect class="bar-fill" width="100.0"' in resp.text  # top scanner fills its track
 
     def test_command_palette_wired(self, tmp_path):
         # Phase B0: the command palette (Cmd/Ctrl-K) is loaded on every page,
@@ -355,3 +366,18 @@ class TestDashboardRefresh:
         body = TestClient(create_app(root=str(tmp_path))).get("/?scan=" + str(tmp_path / "run-2")).text
         assert "chart-y-max" in body
         assert "1 findings" not in body
+
+
+class TestScannerBars:
+    def test_bar_length_is_relative_to_the_biggest_scanner(self):
+        from argus.viewers.browser.app import _scanner_bars
+        rows = _scanner_bars([("trivy", 8), ("grype", 2)])
+        assert rows == [
+            {"name": "trivy", "count": 8, "pct": 100.0},
+            {"name": "grype", "count": 2, "pct": 25.0},
+        ]
+
+    def test_empty_breakdown(self):
+        from argus.viewers.browser.app import _scanner_bars
+        assert _scanner_bars([]) == []
+        assert _scanner_bars([("none", 0)]) == [{"name": "none", "count": 0, "pct": 0}]
