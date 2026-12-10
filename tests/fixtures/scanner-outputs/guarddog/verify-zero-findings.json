@@ -1,0 +1,29 @@
+[
+  {
+    "dependency": "click",
+    "version": "8.1.7",
+    "result": {
+      "issues": 2,
+      "errors": {},
+      "results": {
+        "capability-filesystem-delete": [
+          {
+            "location": "click/_termui_impl.py:392",
+            "code": "    finally:\n        os.unlink(filename)",
+            "match": "os.unlink(",
+            "message": "Detects file/directory deletion capabilities"
+          }
+        ],
+        "threat-runtime-keylogging": {}
+      },
+      "path": "/tmp/tmpabc123/click",
+      "risk_score": {
+        "score": 0.0,
+        "label": "no_risks_detected",
+        "findings_count": 2
+      },
+      "risks": [],
+      "package_version": "8.1.7"
+    }
+  }
+]

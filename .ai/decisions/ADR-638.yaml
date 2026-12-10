@@ -1,0 +1,42 @@
+id: ADR-638
+title: "GuardDog malicious-package scanner runs in the official image via a python runner"
+date: '2026-12-01'
+status: proposed
+context: |-
+  osv, grype and trivy only flag a package once an advisory exists. GuardDog
+  (Datadog) flags malicious packages by heuristics. Closed PR #366 tried it
+  but only ran when `guarddog` was already installed, so it skipped everywhere
+  else. `guarddog <eco> verify` takes one manifest per call, but the engine
+  makes one `docker run` per scanner. It downloads every dependency, so it is
+  slow and needs the network. v3.2.0 also reports benign `capability-*` rules
+  for nearly every package (file read, network, process spawn).
+decision: |-
+  - Ship `guarddog` as an opt-in SDK scanner. `argus init` never enables it.
+  - Pin `ghcr.io/datadog/guarddog:v3.2.0@sha256:<index digest>` in
+    OFFICIAL_IMAGES (Renovate's containers.py regex keeps it current), the
+    same as checkov. The engine uses it when no local binary exists.
+  - The image ENTRYPOINT is `guarddog`, so the scanner overrides it with
+    `python` and passes `-c <runner>`. The runner is the source of
+    `_run_manifests`, a stdlib-only function the local path also calls, so
+    discovery and per-manifest runs have one implementation. It writes the
+    combined runs to /output/results.json and `parse_results` reads it.
+  - `capability-*` rules are not findings. Each other triggered rule becomes
+    one finding per package, with the severity from GuardDog's `risks`
+    (MEDIUM when absent).
+  - Code excerpts (`code`, `threat_code`) and free-text metadata values never
+    reach a Finding.
+alternatives_considered:
+- name: One container call per manifest from scan() (no build_args)
+  rejected_because: It bypasses the engine's image pull, prewarm and signature or digest checks, which every other container scanner gets.
+- name: Shell loop with jq as the container entrypoint
+  rejected_because: Merging several JSON outputs in shell needs jq or fragile quoting, and Python is already in the image.
+- name: Report every rule as HIGH, as #366 did
+  rejected_because: v3.2.0 emits capability-* rules for benign packages like requests, so every scan would be mostly noise.
+consequences:
+  positive:
+  - Works anywhere Docker runs, with no install, and a local binary still works.
+  - Local and container paths share one runner, so they cannot drift.
+  negative:
+  - The runner ships to the container as source text, so it must stay stdlib-only and free of module globals.
+  - Offline runs report a scanner error, not a clean result.
+  - Scanning only changed dependencies on PRs is left to a follow-up (#639).

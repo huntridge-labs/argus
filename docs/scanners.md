@@ -35,6 +35,7 @@ Per-scanner `argus.yml` keys are in [`config-reference.md`, "Scanner-Specific Pr
 | [`checkov`](#checkov) | Infrastructure as code | Infrastructure-as-code policy scanner — multi-framework (Terraform, K8s, CloudFormation) |  | [`scanner-checkov`](../.github/actions/scanner-checkov/README.md) |
 | [`kics`](#kics) | Infrastructure as code | Multi-format IaC scanner — Ansible, Bicep, Helm, Terraform, Kubernetes, Dockerfile, CloudFormation, OpenAPI and more |  |  |
 | [`trivy-iac`](#trivy-iac) | Infrastructure as code | Infrastructure-as-code scanner — Terraform, Kubernetes, Dockerfile misconfigurations |  | [`scanner-trivy-iac`](../.github/actions/scanner-trivy-iac/README.md) |
+| [`guarddog`](#guarddog) | Supply chain | Malicious-package heuristics (typosquat, install hooks, obfuscation) for pip, npm, go and rubygems |  |  |
 | [`supply-chain`](#supply-chain) | Supply chain | GitHub Actions workflow security — detects template injection, unpinned actions |  | [`scanner-supply-chain`](../.github/actions/scanner-supply-chain/README.md) |
 | [`clamav`](#clamav) | Malware | Malware detection scanner — file-based virus and threat scanning |  | [`scanner-clamav`](../.github/actions/scanner-clamav/README.md) |
 | [`zap`](#zap) | DAST | Dynamic application security testing — web application vulnerability scanning |  | [`scanner-zap`](../.github/actions/scanner-zap/README.md) |
@@ -137,6 +138,43 @@ Matches the packages in an SBOM against known vulnerabilities. Argus picks trivy
 ```bash
 argus scan trivy --sbom image.cdx.json
 ```
+
+## Malicious packages
+
+### `guarddog`
+
+Runs Datadog's [GuardDog](https://github.com/DataDog/guarddog) (Apache-2.0) on your dependencies to flag packages that look **malicious**: install-time code execution, typosquatting, obfuscation, exfiltration and suspicious metadata. `osv`, `grype` and `trivy` only catch a bad package once an advisory exists. GuardDog's heuristics can catch one nobody has reported yet. Run both.
+
+```bash
+argus scan guarddog
+```
+
+> **Opt-in, slow and needs the network.** GuardDog downloads and scans the source of every dependency in every manifest, so it is not in the default scanner set and `argus init` never enables it. Name it explicitly. A small manifest takes seconds; a large tree can take many minutes.
+
+It finds `requirements.txt` (pypi), `package.json` (npm), `go.mod` (go) and `Gemfile.lock` (rubygems) under the scan path and runs `guarddog <ecosystem> verify` on each. No install is needed: when `guarddog` isn't on your `PATH`, Argus runs the digest-pinned official `ghcr.io/datadog/guarddog` image, like the other container-backed scanners.
+
+GuardDog's `capability-*` rules only say a package *can* read files or open sockets, which nearly every package does, so they are not reported. Each triggered `threat-*` or metadata rule becomes one finding per package, with the severity GuardDog gives it (`MEDIUM` when it gives none). There is no VEX support, so suppress a noisy rule with `exclude_rules`. A finding's location is the manifest and the dependency's line in it (`requirements.txt:12`), so path excludes and SARIF work; the package and version are in its metadata. `skip_check` takes the rule name (`typosquatting`) or the full ID (`GUARDDOG-typosquatting`). Manifests matching `exclude` are skipped before anything is downloaded.
+
+<details>
+<summary><strong>Configuration and secret redaction</strong></summary>
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| `rules` | Run only these GuardDog rules (list or comma-separated) | all rules |
+| `exclude_rules` | GuardDog rules to skip (list or comma-separated) | none |
+
+```yaml
+scanners:
+  guarddog:
+    enabled: true
+    exclude_rules: [bundled_binary]
+```
+
+**Secret redaction:** GuardDog's matches carry an excerpt of the flagged package's source (`code`, `threat_code`), and some metadata rules carry free text. Argus never copies either into a finding. Only the rule id, GuardDog's own rule description, the package, its version and `file:line` locations inside the package are kept, so a malicious payload can't leak into `argus-results.json`. Re-run `guarddog <ecosystem> scan <package>` locally to read the code.
+
+**Network:** the container runs on the default network and reaches PyPI, npm, the Go proxy and RubyGems. Offline or air-gapped runs report a scanner error rather than a clean result.
+
+</details>
 
 ## Containers
 
