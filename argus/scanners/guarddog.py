@@ -61,17 +61,48 @@ _CONTAINER_WORKSPACE = "/workspace"
 _CONTAINER_OUTPUT = "/output/results.json"
 
 
-def _run_manifests(root, manifests, skip_dirs, rules, exclude_rules, timeout):
+def _run_manifests(root, manifests, skip_dirs, rules, exclude_rules, timeout, exclude=()):
     """Run ``guarddog <eco> verify`` for each manifest under ``root``.
 
     Stdlib only and free of module globals: the container path ships this
     function's source to ``python -c`` inside the GuardDog image, where Argus
     is not installed. Returns one dict per manifest with ``ecosystem``,
-    ``manifest`` (relative to root), ``data`` (GuardDog JSON) and ``error``.
+    ``manifest`` (relative to root), ``data`` (GuardDog JSON), ``error`` and
+    ``lines`` (dependency name -> its 1-based line in the manifest).
+
+    ``exclude`` holds the ``config["exclude"]`` globs. A matching manifest is
+    skipped before any dependency is downloaded; the engine's own exclusion
+    filter still runs on the findings afterwards.
     """
     import json
+    import re
     import subprocess
+    from fnmatch import fnmatch
     from pathlib import Path
+
+    def excluded(rel):
+        path = rel.as_posix()
+        return any(
+            fnmatch(path, pat) or fnmatch("/" + path, pat)
+            or any(fnmatch(part, pat) for part in rel.parts)
+            for pat in exclude
+        )
+
+    def dependency_lines(manifest, data):
+        text = manifest.read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = {}
+        for entry in data if isinstance(data, list) else []:
+            dep = entry.get("dependency") if isinstance(entry, dict) else None
+            if not isinstance(dep, str) or not dep or dep in lines:
+                continue
+            # PEP 503: -, _ and . are interchangeable in Python names.
+            name = r"[-_.]".join(re.escape(p) for p in re.split(r"[-_.]", dep))
+            pattern = re.compile(r"(?<![\w.@/-])" + name + r"(?![\w-])", re.IGNORECASE)
+            for number, line in enumerate(text, start=1):
+                if pattern.search(line):
+                    lines[dep] = number
+                    break
+        return lines
 
     base = Path(root)
     if base.is_file():
@@ -83,7 +114,7 @@ def _run_manifests(root, manifests, skip_dirs, rules, exclude_rules, timeout):
         if candidate.name not in manifests:
             continue
         rel = candidate.relative_to(base)
-        if any(part in skip_dirs for part in rel.parts):
+        if any(part in skip_dirs for part in rel.parts) or excluded(rel):
             continue
         ecosystem = manifests[candidate.name]
         cmd = ["guarddog", ecosystem, "verify", str(candidate), "--output-format=json"]
@@ -91,13 +122,15 @@ def _run_manifests(root, manifests, skip_dirs, rules, exclude_rules, timeout):
             cmd += ["--rules", rule]
         for rule in exclude_rules:
             cmd += ["--exclude-rules", rule]
-        run = {"ecosystem": ecosystem, "manifest": rel.as_posix(), "data": None, "error": None}
+        run = {"ecosystem": ecosystem, "manifest": rel.as_posix(), "data": None, "error": None,
+               "lines": {}}
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
             if not proc.stdout.strip():
                 run["error"] = proc.stderr.strip()[-400:] or "guarddog produced no output"
             else:
                 run["data"] = json.loads(proc.stdout)
+                run["lines"] = dependency_lines(candidate, run["data"])
         except subprocess.TimeoutExpired:
             run["error"] = f"guarddog timed out after {timeout}s"
         except FileNotFoundError:
@@ -129,6 +162,7 @@ class GuardDogScanner:
         rules, exclude_rules = _rule_lists(config)
         runs = _run_manifests(
             path, _MANIFESTS, _SKIP_DIRS, rules, exclude_rules, _MANIFEST_TIMEOUT,
+            id_list(config.get("exclude")),
         )
         findings, metadata = self.parse_runs(runs)
         return ScanResult(scanner=self.name, findings=findings, metadata=metadata)
@@ -140,15 +174,21 @@ class GuardDogScanner:
         runs containers on the default network, so no extra flag is needed.
         """
         rules, exclude_rules = _rule_lists(config)
+        exclude = id_list(config.get("exclude"))
         runner = "\n".join([
             inspect.getsource(_run_manifests),
             "import json",
             f"runs = _run_manifests({paths.workspace!r}, {_MANIFESTS!r}, {_SKIP_DIRS!r}, "
-            f"{rules!r}, {exclude_rules!r}, {_MANIFEST_TIMEOUT})",
+            f"{rules!r}, {exclude_rules!r}, {_MANIFEST_TIMEOUT}, {exclude!r})",
             f"with open({paths.output!r}, 'w') as fh:",
             "    json.dump(runs, fh)",
         ])
         return ["python", "-c", runner]
+
+    @staticmethod
+    def rule_ids(finding: Finding) -> set[str]:
+        """IDs a ``skip_check`` entry may use: ``GUARDDOG-typosquatting`` or ``typosquatting``."""
+        return {finding.id, str((finding.metadata or {}).get("rule", ""))} - {""}
 
     def is_available(self) -> bool:
         return shutil.which("guarddog") is not None
@@ -181,7 +221,9 @@ class GuardDogScanner:
                 errors[manifest] = run.get("error") or "no data"
                 continue
             scanned.append(f"{ecosystem}:{manifest}")
-            findings.extend(self.parse_verify(run["data"], ecosystem, manifest))
+            findings.extend(
+                self.parse_verify(run["data"], ecosystem, manifest, run.get("lines")),
+            )
         metadata: dict = {"manifests_scanned": scanned}
         if errors:
             metadata["errors"] = errors
@@ -192,13 +234,22 @@ class GuardDogScanner:
                 )[:400]
         return findings, metadata
 
-    def parse_verify(self, data: list, ecosystem: str, manifest: str | Path) -> list[Finding]:
+    def parse_verify(
+        self, data: list, ecosystem: str, manifest: str | Path, lines: dict | None = None,
+    ) -> list[Finding]:
         """Convert GuardDog ``verify`` output into Findings.
 
         ``data`` is a list of ``{"dependency", "version", "result"}`` entries.
         One Finding per (dependency, triggered non-capability rule). Matched
         source excerpts are dropped on purpose (see the module docstring).
+
+        ``location`` is a repo path so exclusions, path rebasing and SARIF all
+        work: ``<manifest>:<line>`` of the dependency, so two packages hitting
+        the same rule in one manifest stay distinct. It falls back to the bare
+        manifest when the line can't be found. Package and version live in
+        metadata.
         """
+        lines = lines if isinstance(lines, dict) else {}
         findings: list[Finding] = []
         if not isinstance(data, list):
             return findings
@@ -221,7 +272,7 @@ class GuardDogScanner:
                         severity=_worst_severity(rule_risks),
                         title=f"Malicious-package indicator '{rule}' in {pkg_ref}",
                         description=_describe(rule, rule_risks, ecosystem, pkg_ref, count),
-                        location=pkg_ref,
+                        location=_manifest_location(manifest, lines.get(dependency)),
                         scanner=self.name,
                         metadata={
                             "tool": "guarddog",
@@ -236,6 +287,11 @@ class GuardDogScanner:
                     )
                 )
         return findings
+
+
+def _manifest_location(manifest: str | Path, line: object) -> str:
+    manifest = Path(manifest).as_posix()
+    return f"{manifest}:{line}" if isinstance(line, int) and line > 0 else manifest
 
 
 def _rule_lists(config: dict) -> tuple[list[str], list[str]]:

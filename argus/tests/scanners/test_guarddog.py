@@ -131,7 +131,7 @@ def test_one_finding_per_triggered_threat_rule_and_capabilities_skipped():
     assert by_rule["bundled_binary"].severity is Severity.MEDIUM
     for finding in findings:
         assert finding.id == f"GUARDDOG-{finding.metadata['rule']}"
-        assert finding.location == "evil-typosquat@6.6.6"
+        assert finding.location == "requirements.txt"  # no line map passed
         assert finding.metadata["ecosystem"] == "pypi"
         assert finding.metadata["manifest"] == "requirements.txt"
 
@@ -163,7 +163,7 @@ def test_parse_tolerates_malformed_input():
     odd = [{"dependency": "p", "result": {"results": {"typosquatting": True}, "risks": "bad"}}]
     findings = scanner.parse_verify(odd, "pypi", "x")
     assert [f.severity for f in findings] == [Severity.MEDIUM]
-    assert findings[0].location == "p"
+    assert findings[0].location == "x"
 
 
 # --------------------------------------------------------------------- #
@@ -275,13 +275,15 @@ def test_run_manifests_records_errors_per_manifest(tmp_path, monkeypatch, behavi
 
 
 def test_scan_wires_local_runs_through_parser(tmp_path, monkeypatch):
-    (tmp_path / "requirements.txt").write_text("evil-typosquat==6.6.6\n")
+    (tmp_path / "requirements.txt").write_text("requests==2.31.0\nevil_typosquat==6.6.6\n")
     payload = (FIXTURES / "verify-with-findings.json").read_text()
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: _completed(stdout=payload))
     result = GuardDogScanner().scan(str(tmp_path), {"exclude_rules": "bundled_binary"})
     assert result.scanner == "guarddog"
     assert len(result.findings) == 3
     assert result.metadata["manifests_scanned"] == ["pypi:requirements.txt"]
+    # location is the manifest path plus the dependency's line (PEP 503 names).
+    assert {f.location for f in result.findings} == {"requirements.txt:2"}
 
 
 def test_scan_notes_when_no_manifests(tmp_path):
@@ -314,3 +316,87 @@ def test_container_runner_script_end_to_end_with_fake_guarddog(tmp_path):
     blob = json.dumps([f.to_dict() for f in findings])
     for leaked in LEAKED_STRINGS:
         assert leaked not in blob
+
+
+# --------------------------------------------------------------------- #
+# Review fixes: location is a path, skip_check, exclude at discovery     #
+# --------------------------------------------------------------------- #
+
+
+def _verify_entry(dependency, rule="typosquatting"):
+    return {"dependency": dependency, "version": "1.0.0",
+            "result": {"results": {rule: True}, "risks": []}}
+
+
+def test_location_is_manifest_line_and_keeps_packages_apart():
+    data = [_verify_entry("left-pad"), _verify_entry("right-pad")]
+    findings = GuardDogScanner().parse_verify(
+        data, "npm", "web/package.json", {"left-pad": 4, "right-pad": 5},
+    )
+    assert [f.location for f in findings] == ["web/package.json:4", "web/package.json:5"]
+    assert findings[0].metadata["package"] == "left-pad"
+    assert findings[0].metadata["installed_version"] == "1.0.0"
+
+
+def test_location_is_matched_by_path_exclusions():
+    from argus.core.exclusions import filter_findings
+    findings = GuardDogScanner().parse_verify(
+        [_verify_entry("evil")], "pypi", "tests/fixtures/requirements.txt", {"evil": 3},
+    )
+    kept, dropped = filter_findings(findings, ["tests/**"])
+    assert (kept, dropped) == ([], 1)
+
+
+def test_skip_check_accepts_bare_rule_name_and_full_id():
+    from argus.core.exclusions import filter_skipped_rules
+    finding = GuardDogScanner().parse_verify([_verify_entry("evil")], "pypi", "r.txt")[0]
+    assert GuardDogScanner.rule_ids(finding) == {"GUARDDOG-typosquatting", "typosquatting"}
+    for skip in (["typosquatting"], ["GUARDDOG-typosquatting"]):
+        kept, _ = filter_skipped_rules([finding], skip, GuardDogScanner.rule_ids)
+        assert kept == []
+
+
+def test_run_manifests_maps_dependencies_to_manifest_lines(tmp_path, monkeypatch):
+    (tmp_path / "go.mod").write_text(
+        "module example.com/app\n\nrequire (\n\tgithub.com/evil/pkg v1.0.0\n)\n",
+    )
+    payload = json.dumps([{"dependency": "github.com/evil/pkg", "result": {}},
+                          {"dependency": "not-listed", "result": {}}])
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: _completed(stdout=payload))
+    runs = _run_manifests(str(tmp_path), _MANIFESTS, _SKIP, [], [], 5)
+    assert runs[0]["lines"] == {"github.com/evil/pkg": 4}
+
+
+def test_manifest_location_without_a_line_is_the_bare_manifest():
+    import argus.scanners.guarddog as gd
+    assert gd._manifest_location("package.json", None) == "package.json"
+    assert gd._manifest_location("package.json", 0) == "package.json"
+
+
+def test_run_manifests_whole_name_match(tmp_path, monkeypatch):
+    (tmp_path / "requirements.txt").write_text("left-pad==1\npad==2\n")
+    payload = json.dumps([{"dependency": "pad", "result": {}}])
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: _completed(stdout=payload))
+    runs = _run_manifests(str(tmp_path), _MANIFESTS, _SKIP, [], [], 5)
+    assert runs[0]["lines"] == {"pad": 2}
+
+
+def test_run_manifests_honours_exclude_before_downloading(tmp_path, monkeypatch):
+    (tmp_path / "requirements.txt").write_text("x\n")
+    fixtures = tmp_path / "tests" / "fixtures"
+    fixtures.mkdir(parents=True)
+    (fixtures / "requirements.txt").write_text("x\n")
+    commands = []
+    monkeypatch.setattr(
+        subprocess, "run", lambda cmd, **kw: commands.append(cmd) or _completed(stdout="[]"),
+    )
+    runs = _run_manifests(str(tmp_path), _MANIFESTS, _SKIP, [], [], 5, ["tests/**"])
+    assert [r["manifest"] for r in runs] == ["requirements.txt"]
+    assert len(commands) == 1
+
+
+def test_build_args_passes_exclude_to_the_runner():
+    from argus.core.scanner_template import ScanPaths
+    paths = ScanPaths(workspace="/workspace", output="/output/results.json")
+    argv = GuardDogScanner().build_args(paths, {"exclude": "tests/**,docs"})
+    assert "['tests/**', 'docs']" in argv[-1]

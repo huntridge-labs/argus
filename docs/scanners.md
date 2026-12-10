@@ -153,7 +153,7 @@ argus scan guarddog
 
 It finds `requirements.txt` (pypi), `package.json` (npm), `go.mod` (go) and `Gemfile.lock` (rubygems) under the scan path and runs `guarddog <ecosystem> verify` on each. No install is needed: when `guarddog` isn't on your `PATH`, Argus runs the digest-pinned official `ghcr.io/datadog/guarddog` image, like the other container-backed scanners.
 
-GuardDog's `capability-*` rules only say a package *can* read files or open sockets, which nearly every package does, so they are not reported. Each triggered `threat-*` or metadata rule becomes one finding per package, with the severity GuardDog gives it (`MEDIUM` when it gives none). There is no VEX support, so suppress a noisy rule with `exclude_rules`.
+GuardDog's `capability-*` rules only say a package *can* read files or open sockets, which nearly every package does, so they are not reported. Each triggered `threat-*` or metadata rule becomes one finding per package, with the severity GuardDog gives it (`MEDIUM` when it gives none). There is no VEX support, so suppress a noisy rule with `exclude_rules`. A finding's location is the manifest and the dependency's line in it (`requirements.txt:12`), so path excludes and SARIF work; the package and version are in its metadata. `skip_check` takes the rule name (`typosquatting`) or the full ID (`GUARDDOG-typosquatting`). Manifests matching `exclude` are skipped before anything is downloaded.
 
 <details>
 <summary><strong>Configuration and secret redaction</strong></summary>
