@@ -230,3 +230,14 @@ class TestPickerRoute:
         # path too, so clicking it doesn't strand the user.
         assert f"path={tmp_path.resolve()}".replace("/", "%2F") in resp.text or \
                f"path={tmp_path.resolve()}" in resp.text
+
+
+class TestPickerVisualRefresh:
+    def test_no_emoji_or_crumbs(self, tmp_path):
+        scan = tmp_path / "run-01"
+        scan.mkdir()
+        _write_results(scan, findings_count=1)
+        client = TestClient(create_app(root=str(tmp_path)))
+        html = client.get(f"/picker?path={tmp_path}").text
+        assert "📁" not in html and "📄" not in html and "▶" not in html
+        assert "picker-crumbs" not in html

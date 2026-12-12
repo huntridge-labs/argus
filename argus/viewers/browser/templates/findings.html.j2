@@ -17,10 +17,17 @@
       no-JS fallback). The ``data-auto-filter`` attribute opts this
       form into auto-filter.js, which swaps just the table body
       when JS is live. -#}
+  <div class="toolbar">
   <form method="get" action="/findings" data-auto-filter class="filter-bar">
     {%- if scan_param -%}
       <input type="hidden" name="scan" value="{{ scan_param }}" />
     {%- endif -%}
+
+    <label class="filter-search">
+      Search:
+      <input type="search" id="filter-q" name="q" value="{{ view.query or '' }}"
+             placeholder="Filter by id, title, CVE, scanner (press /)" />
+    </label>
 
     <label>
       Min severity:
@@ -57,19 +64,9 @@
       </label>
     {% endif %}
 
-    <label>
-      Search:
-      <input type="search" name="q" value="{{ view.query or '' }}"
-             placeholder="id, title, CVE, scanner…" />
-    </label>
-
     <button type="submit">Apply</button>
     <a href="/findings{% if scan_param %}?scan={{ scan_param | urlencode }}{% endif %}">Reset</a>
   </form>
-
-  {% if severity_hint %}
-    <p class="filter-hint" role="status">{{ severity_hint }}</p>
-  {% endif %}
 
   {#- Export menu. Hrefs carry the currently active filter + sort query
       params so what the user exports is exactly what they see. Each
@@ -98,9 +95,14 @@
                   data-export-format="{{ fmt }}">Copy</button>
         </div>
       {%- endfor -%}
+      <p class="export-status" role="status" aria-live="polite"></p>
     </div>
-    <p class="export-status" role="status" aria-live="polite"></p>
   </details>
+  </div>
+
+  {% if severity_hint %}
+    <p class="filter-hint" role="status">{{ severity_hint }}</p>
+  {% endif %}
 
   {#- Swap target for auto-filter.js. The JS replaces the contents
       of #findings-target; the plain-form fallback re-renders the
