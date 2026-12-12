@@ -1,23 +1,4 @@
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS builder
-
-ARG ACTIONLINT_VERSION=1.7.12
-ARG TARGETARCH
-
-# Fetch to a temp file with retries (transient GitHub 5xx/timeout/conn-reset are
-# retried; a 404 still fails fast), then extract only on a complete download. See #320.
-RUN apk add --no-cache curl && \
-    if [ "$TARGETARCH" = "arm64" ]; then \
-      ARCH="arm64"; \
-    else \
-      ARCH="amd64"; \
-    fi && \
-    curl -fsSL --retry 5 --retry-delay 2 --retry-connrefused --connect-timeout 10 \
-      -o /tmp/actionlint.tgz \
-      "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_${ARCH}.tar.gz" && \
-    tar -xzf /tmp/actionlint.tgz -C /usr/local/bin actionlint && \
-    rm -f /tmp/actionlint.tgz
-
-FROM python:3.14.10-alpine@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+FROM python:3.14.10-alpine3.25@sha256:d5fe583f72c4f47abe7ba4c360cf54c02173371c090d1fd65d4a50e51e809fba
 
 LABEL org.opencontainers.image.source="https://github.com/huntridge-labs/argus"
 LABEL org.opencontainers.image.description="Argus Supply Chain Scanner (zizmor + actionlint)"
@@ -29,10 +10,11 @@ LABEL org.opencontainers.image.licenses="AGPL-3.0"
 ARG PIP_VERSION=26.3
 ARG ZIZMOR_VERSION=1.32.0
 
-# Patch OS-level vulnerabilities before anything else
-RUN apk upgrade --no-cache
-
-COPY --from=builder /usr/local/bin/actionlint /usr/local/bin/actionlint
+# actionlint comes from Alpine, not the upstream release binary: upstream is
+# inactive and its last build carries old Go stdlib CVEs, while Alpine rebuilds
+# the package on each Go security release (#663).
+RUN apk add --no-cache actionlint && \
+    apk upgrade --no-cache
 
 RUN pip install --no-cache-dir --upgrade "pip==${PIP_VERSION}" && \
     pip install --no-cache-dir "zizmor==${ZIZMOR_VERSION}"
