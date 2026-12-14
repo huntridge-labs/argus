@@ -1,0 +1,51 @@
+id: ADR-665
+title: "Browser viewer styling: system fonts, one token set, fenced page CSS, no emoji"
+date: '2026-12-08'
+status: proposed
+context: |-
+  `argus view browser` ships inside the CLI, so its CSS and JS have to stay
+  small and dependency-free. Over time `argus.css` grew to 43.7 KB with
+  several focus-ring rules, decorative animation, and colours chosen per
+  page. Light-theme links and the focus ring were lime on white (about
+  1.6:1). Severity icons were emoji, which render differently on every OS.
+  Every page edited the same stylesheet, so parallel changes to different
+  pages kept touching the same rules (#665).
+decision: |-
+  - System font stacks only (`ui-sans-serif, system-ui, ...` and
+    `ui-monospace, ...`). No bundled or remote web fonts. Monospace for
+    anything a user copies: IDs, paths, versions.
+  - One set of CSS custom properties at the top of `argus.css` defines
+    colour (dark and light), severity, spacing, radii and type. Text and
+    link pairs meet WCAG AA in both themes; links and focus use a `--link`
+    token, never the lime brand colour on a light ground. Brand hexes and
+    the legacy token names stay, so the architecture page and docsite keep
+    resolving.
+  - Page-specific rules live in fenced sections (`/* ==== PAGE: ... ==== */`)
+    after the shared layer. A page change edits its own templates and its
+    own fence; shared rules change only on purpose.
+  - No emoji or icon set in templates. Marks are CSS shapes or plain text
+    glyphs, and severity reads from its label as well as its colour.
+  - No decorative motion (vignette, glow, card lift, staggered entrances).
+    Remaining motion respects `prefers-reduced-motion`.
+alternatives_considered:
+- name: Adopt a CSS framework or utility library
+  rejected_because: >-
+    Adds a dependency or a build step to a CLI package and ships far more
+    CSS than the viewer uses.
+- name: Bundle a web font and an icon set
+  rejected_because: >-
+    Adds weight to every install for a localhost tool, and system fonts
+    already look native on each OS.
+- name: Split argus.css into one file per page
+  rejected_because: >-
+    More requests and a shared layer duplicated or imported anyway. Fences
+    in one file give the same ownership with one cached stylesheet.
+consequences:
+  positive:
+  - '`argus.css` drops from 43.7 KB to 36.6 KB, and CSS plus JS gzipped from 18.7 KB to 15.9 KB.'
+  - Light theme links and focus pass AA contrast.
+  - The viewer looks the same across operating systems.
+  - Page work can proceed in parallel without editing the same CSS lines.
+  negative:
+  - New severity marks and badges must be drawn in CSS, not dropped in as emoji.
+  - The fences are a convention; nothing enforces them yet.

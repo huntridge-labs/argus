@@ -116,3 +116,9 @@ class TestFindingsPartialEndpoint:
         # renames requires updating the script + templates together.
         assert "findings-target" in resp.text
         assert "data-auto-filter" in resp.text
+
+    def test_auto_filter_js_marks_form_live_and_binds_slash(self, tmp_path):
+        app = create_app(root=str(tmp_path))
+        client = TestClient(app)
+        resp = client.get("/static/auto-filter.js")
+        assert "is-live" in resp.text

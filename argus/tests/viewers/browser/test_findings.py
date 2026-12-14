@@ -535,3 +535,21 @@ class TestProductFilterMatchesLabel:
         assert resp.status_code == 200
         # The single finding should still be visible post-filter.
         assert "B101" in resp.text
+
+
+class TestFindingsTableLayout:
+    def _page(self, tmp_path):
+        _write_results(tmp_path, _multi_finding_payload())
+        return TestClient(create_app(root=str(tmp_path))).get("/findings").text
+
+    def test_title_column_precedes_location(self, tmp_path):
+        html = self._page(tmp_path)
+        assert html.index("<th>Title</th>") < html.index("Location")
+
+    def test_cells_carry_column_classes(self, tmp_path):
+        html = self._page(tmp_path)
+        assert 'class="col-title"' in html
+        assert 'class="col-id"' in html
+
+    def test_search_input_has_id(self, tmp_path):
+        assert 'id="filter-q"' in self._page(tmp_path)
