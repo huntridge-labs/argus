@@ -80,13 +80,39 @@ def _run_manifests(root, manifests, skip_dirs, rules, exclude_rules, timeout, ex
     from fnmatch import fnmatch
     from pathlib import Path
 
+    # Segment-aware like argus.core.exclusions: ``*`` never crosses ``/``
+    # and ``**`` spans whole segments, so this skips no manifest the
+    # engine's filter would keep.
+    def segments_match(pat, segs):
+        if not pat:
+            return not segs
+        if pat[0] == "**":
+            return any(segments_match(pat[1:], segs[i:]) for i in range(len(segs) + 1))
+        return bool(segs) and fnmatch(segs[0], pat[0]) and segments_match(pat[1:], segs[1:])
+
     def excluded(rel):
-        path = rel.as_posix()
-        return any(
-            fnmatch(path, pat) or fnmatch("/" + path, pat)
-            or any(fnmatch(part, pat) for part in rel.parts)
-            for pat in exclude
-        )
+        segs = list(rel.parts)
+        for pat in exclude:
+            pat_segs = [s for s in pat.split("/") if s]
+            if any(fnmatch(part, pat) for part in segs) or (pat_segs and any(
+                segments_match(pat_segs, segs[i:]) for i in range(len(segs))
+            )):
+                return True
+        return False
+
+    # Match the line that declares the dependency, never a script, comment
+    # or another package's sub-dependency that happens to mention it.
+    def declaration(filename, dep):
+        exact = re.escape(dep)
+        if filename == "requirements.txt":
+            # PEP 503: -, _ and . are interchangeable in Python names.
+            name = r"[-_.]".join(re.escape(p) for p in re.split(r"[-_.]", dep))
+            return re.compile(r"^\s*" + name + r"(?![\w.-])", re.IGNORECASE)
+        if filename == "package.json":
+            return re.compile(r'"' + exact + r'"\s*:')
+        if filename == "Gemfile.lock":
+            return re.compile(r"^    " + exact + r" \(")
+        return re.compile(r"(?<![\w.@/-])" + exact + r"(?![\w-])")
 
     def dependency_lines(manifest, data):
         text = manifest.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -95,9 +121,7 @@ def _run_manifests(root, manifests, skip_dirs, rules, exclude_rules, timeout, ex
             dep = entry.get("dependency") if isinstance(entry, dict) else None
             if not isinstance(dep, str) or not dep or dep in lines:
                 continue
-            # PEP 503: -, _ and . are interchangeable in Python names.
-            name = r"[-_.]".join(re.escape(p) for p in re.split(r"[-_.]", dep))
-            pattern = re.compile(r"(?<![\w.@/-])" + name + r"(?![\w-])", re.IGNORECASE)
+            pattern = declaration(manifest.name, dep)
             for number, line in enumerate(text, start=1):
                 if pattern.search(line):
                     lines[dep] = number

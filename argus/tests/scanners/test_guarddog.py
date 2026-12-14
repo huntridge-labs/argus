@@ -400,3 +400,50 @@ def test_build_args_passes_exclude_to_the_runner():
     paths = ScanPaths(workspace="/workspace", output="/output/results.json")
     argv = GuardDogScanner().build_args(paths, {"exclude": "tests/**,docs"})
     assert "['tests/**', 'docs']" in argv[-1]
+
+
+def _lines_for(tmp_path, monkeypatch, filename, text, deps):
+    (tmp_path / filename).write_text(text)
+    payload = json.dumps([{"dependency": d, "result": {}} for d in deps])
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: _completed(stdout=payload))
+    manifests = {"requirements.txt": "pypi", "package.json": "npm", "Gemfile.lock": "rubygems"}
+    return _run_manifests(str(tmp_path), manifests, _SKIP, [], [], 5)[0]["lines"]
+
+
+def test_package_json_line_is_the_declaration_not_a_script(tmp_path, monkeypatch):
+    text = (
+        '{\n  "scripts": {\n    "lint": "eslint . && prettier --check ."\n  },\n'
+        '  "devDependencies": {\n    "eslint": "^9.0.0",\n    "prettier": "^3.0.0"\n  }\n}\n'
+    )
+    lines = _lines_for(tmp_path, monkeypatch, "package.json", text, ["eslint", "prettier"])
+    assert lines == {"eslint": 6, "prettier": 7}
+
+
+def test_requirements_line_skips_comments(tmp_path, monkeypatch):
+    text = "# requests is needed by the client\nurllib3==2.0  # pulled in by requests\nrequests==2.31\n"
+    lines = _lines_for(tmp_path, monkeypatch, "requirements.txt", text, ["requests"])
+    assert lines == {"requests": 3}
+
+
+def test_gemfile_lock_line_is_the_spec_not_a_sub_dependency(tmp_path, monkeypatch):
+    text = (
+        "GEM\n  remote: https://rubygems.org/\n  specs:\n"
+        "    rack-test (2.1.0)\n      rack (>= 1.3)\n    rack (3.0.8)\n"
+    )
+    lines = _lines_for(tmp_path, monkeypatch, "Gemfile.lock", text, ["rack", "rack-test"])
+    assert lines == {"rack": 6, "rack-test": 4}
+
+
+def test_early_exclude_star_does_not_cross_directories(tmp_path, monkeypatch):
+    # The engine keeps docs/site/package.json for "docs/*", so the runner
+    # must scan it too; only docs/package.json is excluded.
+    for rel in ("docs/package.json", "docs/site/package.json"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("{}\n")
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: _completed(stdout="[]"))
+    runs = _run_manifests(str(tmp_path), {"package.json": "npm"}, _SKIP, [], [], 5, ["docs/*"])
+    assert [r["manifest"] for r in runs] == ["docs/site/package.json"]
+
+    from argus.core.exclusions import is_excluded
+    assert is_excluded("docs/package.json", ["docs/*"])
+    assert not is_excluded("docs/site/package.json", ["docs/*"])
