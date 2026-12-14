@@ -196,7 +196,7 @@ dev = [
     # The ceiling has since been walked forward one verified release at a
     # time; Renovate's pep621 manager widens it the same way when a release
     # lands outside the range.
-    "coverage>=7.17.5,<7.17.6",
+    "coverage>=7.18.0,<7.18.1",
     # Dead-fixture check in the Unit Tests workflow.
     "pytest-deadfixtures>=3.1.0",
     # Validates argus.yml examples against the generated editor schema
