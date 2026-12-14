@@ -76,18 +76,18 @@
         {{ sort_header('Severity', 'severity', view, scan_param, view.min_severity, view.product, view.scanner, view.query) }}
         {% if enrich_on %}<th>Risk</th>{% endif %}
         {{ sort_header('ID',       'id',       view, scan_param, view.min_severity, view.product, view.scanner, view.query) }}
+                <th>Title</th>
         {% if show_columns.package %}<th>Package</th>{% endif %}
         {% if show_columns.fix %}<th>Fix</th>{% endif %}
         {{ sort_header('Location', 'location', view, scan_param, view.min_severity, view.product, view.scanner, view.query) }}
         {{ sort_header('Scanner',  'scanner',  view, scan_param, view.min_severity, view.product, view.scanner, view.query) }}
         {% if show_columns.sbom %}<th>Source SBOM</th>{% endif %}
-        <th>Title</th>
       </tr>
     </thead>
     <tbody>
       {% for f in visible %}
         <tr>
-          <td><span class="sev sev-{{ f.severity.value }}">{{ f.severity.value }}</span></td>
+          <td class="col-sev"><span class="sev sev-{{ f.severity.value }}">{{ f.severity.value }}</span></td>
           {% if enrich_on %}
             {% set c = risk_cells[loop.index0] %}
             <td class="risk-cell">
@@ -97,23 +97,10 @@
               {% else %}<span class="muted-small">—</span>{% endif %}
             </td>
           {% endif %}
-          <td>
-            {% if f.cve %}<strong>{{ f.cve }}</strong>{% else %}{{ f.id }}{% endif %}
+          <td class="col-id">
+            {% if f.cve %}{{ f.cve }}{% else %}{{ f.id }}{% endif %}
           </td>
-          {% if show_columns.package %}
-            <td>
-              {% if f.metadata.package %}
-                <code>{{ f.metadata.package }}@{{ f.metadata.installed_version or '?' }}</code>
-              {% else %}
-                —
-              {% endif %}
-            </td>
-          {% endif %}
-          {% if show_columns.fix %}<td>{{ f.metadata.fixed_version or '—' }}</td>{% endif %}
-          <td><code>{{ f.location or '—' }}</code></td>
-          <td>{{ f.scanner or '—' }}</td>
-          {% if show_columns.sbom %}<td>{{ f.metadata.sbom_source or '—' }}</td>{% endif %}
-          <td>
+          <td class="col-title">
             {#- Native <details> so expansion is keyboard-accessible,
                 CSP-safe, and needs zero JavaScript. Summary is the
                 title (clickable); the body dumps every enriched field
@@ -141,6 +128,19 @@
               {% endif %}
             </details>
           </td>
+          {% if show_columns.package %}
+            <td class="col-pkg">
+              {% if f.metadata.package %}
+                <code>{{ f.metadata.package }}@{{ f.metadata.installed_version or '?' }}</code>
+              {% else %}
+                —
+              {% endif %}
+            </td>
+          {% endif %}
+          {% if show_columns.fix %}<td class="col-fix">{{ f.metadata.fixed_version or '—' }}</td>{% endif %}
+          <td class="col-loc" title="{{ f.location or '' }}"><bdi><code>{{ f.location or '—' }}</code></bdi></td>
+          <td class="col-scanner">{{ f.scanner or '—' }}</td>
+          {% if show_columns.sbom %}<td class="col-sbom">{{ f.metadata.sbom_source or '—' }}</td>{% endif %}
         </tr>
       {% endfor %}
     </tbody>

@@ -30,6 +30,22 @@
   if (!target) { return; }
 
   var debounceTimer = null;
+  // Live mode: CSS hides the Apply button once JS is running.
+  form.classList.add("is-live");
+  var searchInput = form.querySelector('input[type="search"]');
+
+  document.addEventListener("keydown", function (event) {
+    var el = document.activeElement;
+    var tag = el && el.tagName;
+    var typing = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
+    if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && searchInput) {
+      event.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+    } else if (event.key === "Escape" && el === searchInput) {
+      searchInput.blur();
+    }
+  });
 
   function buildUrl(includePartial) {
     var params = new URLSearchParams();

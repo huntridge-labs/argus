@@ -12,7 +12,7 @@ description: |
   **Usage Example (single language):**
   ```yaml
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-  - uses: huntridge-labs/argus/.github/actions/scanner-codeql@1.16.0
+  - uses: huntridge-labs/argus/.github/actions/scanner-codeql@1.16.1
     with:
       language: 'python'
       fail_on_severity: 'high'
@@ -25,7 +25,7 @@ description: |
       language: [python, javascript]
   steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-    - uses: huntridge-labs/argus/.github/actions/scanner-codeql@1.16.0
+    - uses: huntridge-labs/argus/.github/actions/scanner-codeql@1.16.1
       with:
         language: (use matrix.language)
   ```
@@ -106,7 +106,7 @@ runs:
 
     - name: Set up Node.js
       if: inputs.language == 'javascript'
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       with:
         node-version: ${{ inputs.setup_node_version }}
         check-latest: true
@@ -333,7 +333,7 @@ runs:
 
     - name: Comment PR with CodeQL results
       if: github.event_name == 'pull_request' && inputs.post_pr_comment == 'true'
-      uses: huntridge-labs/argus/.github/actions/comment-pr@1.16.0
+      uses: huntridge-labs/argus/.github/actions/comment-pr@1.16.1
       with:
         summary_file: scanner-summaries/codeql-${{ inputs.language }}.md
         comment_marker: codeql-${{ inputs.language }}-comment-marker

@@ -160,7 +160,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           check-latest: true
@@ -251,7 +251,7 @@ jobs:
           {
             echo "## Example Action-Input Audit"
             echo ""
-            echo "Checks every \`uses: huntridge-labs/argus/.github/actions/<name>@1.16.0 step in"
+            echo "Checks every \`uses: huntridge-labs/argus/.github/actions/<name>@1.16.1 step in"
             echo "\`examples/**\` against its action's current \`action.yml::inputs\` list."
             echo ""
             echo "Source of truth: \`.github/actions/<name>/action.yml\`."

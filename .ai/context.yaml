@@ -10,7 +10,7 @@ project:
   primary_language: python
   secondary_languages:
   - yaml
-  version: "1.16.0"
+  version: "1.16.1"
   license: AGPL-3.0
   repository: huntridge-labs/argus
   one_liner: Python SDK and CLI that run security scanners and linters behind one config, write a canonical

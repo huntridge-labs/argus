@@ -78,7 +78,7 @@ The credential-field contract is in [`config-reference.md`, "Credential fields"]
 For one scan, call [`scanner-zap`](../../.github/actions/scanner-zap/README.md) directly. Its README lists the inputs: `target_url` for a running app, or `app_image_ref` plus `app_ports` to have the action start a container first.
 
 ```yaml
-- uses: huntridge-labs/argus/.github/actions/scanner-zap@1.16.0
+- uses: huntridge-labs/argus/.github/actions/scanner-zap@1.16.1
   env:
     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   with:

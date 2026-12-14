@@ -58,8 +58,7 @@
 
   {% if entries %}
     <pre class="log-pane" tabindex="0" aria-label="Scan log entries">{%- for e in entries -%}
-<span class="log-line log-level-{{ e.level | lower }}"><span class="log-time">{{ e.time }}</span> <span class="log-level">{{ e.level }}</span> <span class="log-logger">{{ e.logger }}</span> <span class="log-msg">{{ e.msg }}</span></span>
-{% endfor -%}</pre>
+<span class="log-line log-level-{{ e.level | lower }}"><span class="log-time">{{ e.time }}</span> <span class="log-level">{{ e.level }}</span> <span class="log-logger">{{ e.logger }}</span> <span class="log-msg">{{ e.msg }}</span></span>{% endfor -%}</pre>
   {% else %}
     <p class="log-empty">No log entries match the current filters.</p>
   {% endif %}

@@ -367,3 +367,12 @@ class TestLogRawRoute:
         resp = client.get("/log/raw")
         cd = resp.headers.get("content-disposition", "")
         assert "argus.log" in cd
+
+
+class TestLogSpacing:
+    def test_no_newline_between_log_lines(self, tmp_path):
+        _write_scan(tmp_path)
+        client = TestClient(create_app(root=str(tmp_path)))
+        html = client.get("/log").text
+        assert '<span class="log-line' in html
+        assert '</span>\n<span class="log-line' not in html

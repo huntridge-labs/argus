@@ -8,7 +8,7 @@ description: |
   **Usage Example:**
   ```yaml
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-  - uses: huntridge-labs/argus/.github/actions/scanner-syft@1.16.0
+  - uses: huntridge-labs/argus/.github/actions/scanner-syft@1.16.1
     with:
       scan_path: '.'
       output_format: 'cyclonedx-json'
@@ -131,7 +131,7 @@ runs:
     - name: Generate SBOM (Path)
       id: sbom-path
       if: steps.setup.outputs.type == 'path'
-      uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       with:
         path: ${{ steps.setup.outputs.target }}
         format: ${{ inputs.output_format }}
@@ -143,7 +143,7 @@ runs:
     - name: Generate SBOM (Image)
       id: sbom-image
       if: steps.setup.outputs.type == 'image'
-      uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       with:
         image: ${{ steps.setup.outputs.target }}
         format: ${{ inputs.output_format }}
@@ -237,7 +237,7 @@ runs:
 
     - name: Upload to GitHub Dependency Graph
       if: inputs.enable_code_security == 'true' && steps.setup.outputs.type == 'path'
-      uses: anchore/sbom-action/publish-sbom@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      uses: anchore/sbom-action/publish-sbom@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       with:
         sbom-artifact-match: sbom-${{ steps.setup.outputs.prefix }}
       continue-on-error: true
@@ -349,7 +349,7 @@ runs:
 
     - name: Comment PR with Syft SBOM results
       if: github.event_name == 'pull_request' && inputs.post_pr_comment == 'true'
-      uses: huntridge-labs/argus/.github/actions/comment-pr@1.16.0
+      uses: huntridge-labs/argus/.github/actions/comment-pr@1.16.1
       with:
         summary_file: scanner-summaries/syft-${{ steps.setup.outputs.prefix }}.md
         comment_marker: syft-scanner-comment-marker
