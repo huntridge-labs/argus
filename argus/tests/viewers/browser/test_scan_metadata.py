@@ -103,6 +103,16 @@ class TestScanMetadataExtractor:
 
 
 class TestScanMetadataUI:
+    def test_scanner_table_scrolls_inside_its_panel(self, tmp_path):
+        # A wide table (long digests) scrolls inside the panel at phone
+        # width instead of spilling out of it.
+        _write_scan(tmp_path, [{"scanner": "bandit", "metadata": {
+            "execution": "container", "digest": "sha256:" + "a" * 64, "duration_ms": 1,
+        }}])
+        body = TestClient(create_app(root=str(tmp_path))).get("/").text
+        wrap = body.index('<div class="scan-metadata-table">')
+        assert wrap < body.index('<table class="scan-metadata-scanners">')
+
     def test_panel_renders_on_dashboard_when_scan_loaded(self, tmp_path):
         _write_scan(tmp_path, [{
             "scanner": "bandit",

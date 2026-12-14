@@ -242,3 +242,21 @@ class TestPickerCompareUI:
         resp = client.get(f"/picker?path={tmp_path}")
         assert "picker-compare-bar" in resp.text
         assert "picker-compare.js" in resp.text
+
+
+class TestDiffVisualRefresh:
+    def test_empty_bucket_collapses_and_no_emoji(self, tmp_path):
+        before_dir = tmp_path / "run-1"
+        after_dir = tmp_path / "run-2"
+        before_dir.mkdir()
+        after_dir.mkdir()
+        _write_results(before_dir, [_finding("CVE-A", location="pkg1")])
+        _write_results(after_dir, [
+            _finding("CVE-A", location="pkg1"),
+            _finding("CVE-B", location="pkg2"),
+        ])
+        client = TestClient(create_app(root=str(tmp_path)))
+        html = client.get(f"/diff?a={before_dir}&b={after_dir}").text
+        assert "diff-fixed-section is-empty" in html
+        assert "diff-new-section is-empty" not in html
+        assert "🆕" not in html and "✅" not in html

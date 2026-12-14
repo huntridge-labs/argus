@@ -4,15 +4,17 @@
 
 <h2>Switch scan</h2>
 <p class="picker-intro">
-  Navigate into a folder that contains an <code>argus-results.json</code> and
-  click <strong>Load this scan</strong>. Nested results show as scan-ready
-  folders so you can pick a single run from a parent directory of scans.
-  Check two to compare.
+  Open a folder that contains <code>argus-results.json</code>, then
+  <strong>Load this scan</strong>. Check two scans to compare them.
 </p>
 
-<p class="crumbs picker-crumbs">
-  {{ current }}
-</p>
+<form method="get" action="/picker" class="picker-jump-form">
+  <label class="jump-label">
+    Jump to path:
+    <input type="text" name="path" value="{{ current }}" class="jump-input" />
+  </label>
+  <button type="submit">Go</button>
+</form>
 
 {% if error %}
   <div class="warnings">
@@ -24,7 +26,7 @@
 <div class="picker-actions">
   {%- if has_results -%}
     <a href="/?scan={{ current | urlencode }}" class="btn-primary">
-      ▶ Load this scan
+      Load this scan
     </a>
     <span class="muted-small">
       <code>argus-results.json</code> detected here.
@@ -33,14 +35,6 @@
     <em class="muted">No <code>argus-results.json</code> in this folder — click into a subfolder below, or type a path to jump.</em>
   {% endif -%}
 </div>
-
-<form method="get" action="/picker" class="picker-jump-form">
-  <label class="jump-label">
-    Jump to path:
-    <input type="text" name="path" value="{{ current }}" class="jump-input" />
-  </label>
-  <button type="submit">Go</button>
-</form>
 
 {#- Compare bar — hidden until picker-compare.js sees exactly two
     checkboxes ticked. Button target is built client-side from the
@@ -58,7 +52,6 @@
       <th class="picker-compare-col" scope="col" aria-label="Compare">
         <span class="sr-only">Select for compare</span>
       </th>
-      <th class="picker-type-col">Type</th>
       <th>Name</th>
       <th>Status</th>
     </tr>
@@ -67,7 +60,6 @@
     {%- if parent -%}
       <tr>
         <td></td>
-        <td>📁</td>
         <td><a href="/picker?path={{ parent | urlencode }}"><code>..</code></a></td>
         <td><em class="muted">parent directory</em></td>
       </tr>
@@ -84,7 +76,6 @@
                    aria-label="Select {{ entry.name }} for compare" />
           {%- endif -%}
         </td>
-        <td>{%- if entry.is_dir -%}📁{%- else -%}📄{%- endif -%}</td>
         <td>
           {%- if entry.is_dir -%}
             <a href="/picker?path={{ entry.path | urlencode }}"><code>{{ entry.name }}/</code></a>
@@ -94,13 +85,10 @@
         </td>
         <td>
           {%- if entry.has_results -%}
-            <a href="/?scan={{ entry.path | urlencode }}" class="accent-strong">
-              ▶ Load scan ({{ entry.finding_count }} finding{{ entry.finding_count != 1 and 's' or '' }})
-            </a>
+            <a href="/?scan={{ entry.path | urlencode }}" class="accent-strong">Load scan</a>
+            <span class="muted">{{ entry.finding_count }} finding{{ entry.finding_count != 1 and 's' or '' }}</span>
           {%- elif entry.is_results_file -%}
-            <a href="/?scan={{ entry.path | urlencode }}" class="accent-strong">
-              ▶ Load scan
-            </a>
+            <a href="/?scan={{ entry.path | urlencode }}" class="accent-strong">Load scan</a>
           {%- else -%}
             <span class="muted">—</span>
           {%- endif -%}
@@ -109,7 +97,7 @@
     {%- endfor -%}
 
     {%- if not entries and not parent -%}
-      <tr><td colspan="4"><em>Empty directory.</em></td></tr>
+      <tr><td colspan="3"><em>Empty directory.</em></td></tr>
     {%- endif -%}
   </tbody>
 </table>

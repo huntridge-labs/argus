@@ -17,6 +17,7 @@ scanner / package name can't inject markup into the page or the PDF.
 from __future__ import annotations
 
 import math
+import re
 from xml.sax.saxutils import escape as _xml_escape
 
 # Brand severity colours (mirrors the browser argus.css palette).
@@ -68,7 +69,8 @@ def donut(
                 continue
             seg_len = circumference * value / total
             parts.append(
-                f'<circle cx="{cx}" cy="{cy}" r="{radius:.2f}" fill="none" '
+                f'<circle class="seg-{re.sub("[^a-z0-9]", "", label.lower())}" '
+                f'cx="{cx}" cy="{cy}" r="{radius:.2f}" fill="none" '
                 f'stroke="{_esc(color)}" stroke-width="{thickness}" '
                 f'stroke-dasharray="{seg_len:.2f} {circumference - seg_len:.2f}" '
                 f'stroke-dashoffset="{-offset:.2f}" '

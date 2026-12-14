@@ -79,3 +79,11 @@ class TestThemeCssBothVariants:
         # flip to low-contrast off-white on top of lime.
         assert "--argus-on-accent" in resp.text
         assert "color: var(--argus-on-accent)" in resp.text
+
+
+class TestRefreshTokens:
+    def test_new_tokens_present(self, tmp_path):
+        client = TestClient(create_app(root=str(tmp_path)))
+        css = client.get("/static/argus.css").text
+        assert "--link" in css
+        assert "--border-strong" in css

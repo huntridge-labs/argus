@@ -112,6 +112,7 @@ keys:
   - ADR-616
   - ADR-622
   - ADR-628
+  - ADR-665
   errors:
   - ACTION__NOT_FOUND
   - CODEQL_SUMMARY_INVALID_INT_VALUE
