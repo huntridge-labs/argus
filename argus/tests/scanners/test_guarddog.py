@@ -419,6 +419,34 @@ def test_package_json_line_is_the_declaration_not_a_script(tmp_path, monkeypatch
     assert lines == {"eslint": 6, "prettier": 7}
 
 
+def test_package_json_line_skips_a_script_named_after_its_tool(tmp_path, monkeypatch):
+    text = (
+        '{\n  "scripts": {\n    "prettier": "prettier --write ."\n  },\n'
+        '  "devDependencies": {\n    "prettier": "^3.0.0"\n  }\n}\n'
+    )
+    lines = _lines_for(tmp_path, monkeypatch, "package.json", text, ["prettier"])
+    assert lines == {"prettier": 6}
+
+
+def test_package_json_line_skips_top_level_config_keys(tmp_path, monkeypatch):
+    text = (
+        '{\n  "lint-staged": {\n    "*.js": "eslint"\n  },\n'
+        '  "jest": {\n    "testEnvironment": "node"\n  },\n'
+        '  "dependencies": {\n    "left-pad": "{weird}"\n  },\n'
+        '  "devDependencies": {\n    "lint-staged": "^15.0.0",\n    "jest": "^29.0.0"\n  }\n}\n'
+    )
+    lines = _lines_for(
+        tmp_path, monkeypatch, "package.json", text, ["lint-staged", "jest", "left-pad"],
+    )
+    assert lines == {"lint-staged": 12, "jest": 13, "left-pad": 9}
+
+
+def test_package_json_falls_back_to_any_key_outside_dependency_blocks(tmp_path, monkeypatch):
+    text = '{\n  "name": "app",\n  "bundled": {\n    "vendored-pkg": "1.0.0"\n  }\n}\n'
+    lines = _lines_for(tmp_path, monkeypatch, "package.json", text, ["vendored-pkg"])
+    assert lines == {"vendored-pkg": 4}
+
+
 def test_requirements_line_skips_comments(tmp_path, monkeypatch):
     text = "# requests is needed by the client\nurllib3==2.0  # pulled in by requests\nrequests==2.31\n"
     lines = _lines_for(tmp_path, monkeypatch, "requirements.txt", text, ["requests"])

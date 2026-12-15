@@ -114,15 +114,50 @@ def _run_manifests(root, manifests, skip_dirs, rules, exclude_rules, timeout, ex
             return re.compile(r"^    " + exact + r" \(")
         return re.compile(r"(?<![\w.@/-])" + exact + r"(?![\w-])")
 
+    dep_block = re.compile(
+        r'^\s*"(?:dependencies|devDependencies|optionalDependencies|peerDependencies)"\s*:\s*\{'
+    )
+
+    def brace_depth_change(line):
+        depth, in_string, escaped = 0, False, False
+        for char in line:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = in_string
+            elif char == '"':
+                in_string = not in_string
+            elif not in_string and char in "{}":
+                depth += 1 if char == "{" else -1
+        return depth
+
+    # In package.json a script or top-level config key can share a package's
+    # name ("prettier": "prettier --write .", "jest": {...}), so search the
+    # dependency blocks first and the whole file only as a fallback.
+    def search_order(filename, text):
+        numbered = list(enumerate(text, start=1))
+        if filename != "package.json":
+            return numbered
+        in_blocks, depth = [], 0
+        for number, line in numbered:
+            if depth > 0:
+                depth += brace_depth_change(line)
+                if depth > 0:
+                    in_blocks.append((number, line))
+            elif dep_block.search(line):
+                depth = brace_depth_change(line)
+        return in_blocks + numbered
+
     def dependency_lines(manifest, data):
         text = manifest.read_text(encoding="utf-8", errors="replace").splitlines()
+        ordered = search_order(manifest.name, text)
         lines = {}
         for entry in data if isinstance(data, list) else []:
             dep = entry.get("dependency") if isinstance(entry, dict) else None
             if not isinstance(dep, str) or not dep or dep in lines:
                 continue
             pattern = declaration(manifest.name, dep)
-            for number, line in enumerate(text, start=1):
+            for number, line in ordered:
                 if pattern.search(line):
                     lines[dep] = number
                     break
