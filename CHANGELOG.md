@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [1.17.0](https://github.com/huntridge-labs/argus/compare/1.16.1...1.17.0) (2026-12-15)
+
+### Features
+
+* **guarddog:** add GuardDog malicious-package scanner with container fallback ([#640](https://github.com/huntridge-labs/argus/issues/640)) ([ea8f6fd](https://github.com/huntridge-labs/argus/commit/ea8f6fdd320054ba60ac66fcf6a58907501f74bf)), closes [#638](https://github.com/huntridge-labs/argus/issues/638), references [#366](https://github.com/huntridge-labs/argus/issues/366) [#638](https://github.com/huntridge-labs/argus/issues/638)
+* **viewer:** visual refresh for argus view browser ([#666](https://github.com/huntridge-labs/argus/issues/666)) ([e8a813c](https://github.com/huntridge-labs/argus/commit/e8a813ceb65ab53d4f85aa1244d985e92cbef8c4)), closes [#665](https://github.com/huntridge-labs/argus/issues/665), references [#665](https://github.com/huntridge-labs/argus/issues/665)
+
+### Bug Fixes
+
+* **containers:** re-pin clamav/clamav:1.5.5 after upstream rebuild ([#676](https://github.com/huntridge-labs/argus/issues/676)) ([afaba09](https://github.com/huntridge-labs/argus/commit/afaba0949516f1ef1dc0883d5a94694bc2eec5a4)), closes [#675](https://github.com/huntridge-labs/argus/issues/675)
+* **docker:** install actionlint from Alpine to pick up Go security fixes ([#664](https://github.com/huntridge-labs/argus/issues/664)) ([88b4e56](https://github.com/huntridge-labs/argus/commit/88b4e5617499ffe6af5658f7c83caed553871015)), closes [#663](https://github.com/huntridge-labs/argus/issues/663), references [#663](https://github.com/huntridge-labs/argus/issues/663)
+
+### Security Tools
+
+* **deps:** Update dependency ubuntu to v26 ([#679](https://github.com/huntridge-labs/argus/issues/679)) ([18eab3a](https://github.com/huntridge-labs/argus/commit/18eab3a95dc06556d471abcc57f7b1e659d5f7b3)), references [rhysd/actionlint#682](https://github.com/rhysd/actionlint/issues/682)
+
+### Dependencies
+
+* **deps:** bump alpine ([#674](https://github.com/huntridge-labs/argus/issues/674)) ([8497b30](https://github.com/huntridge-labs/argus/commit/8497b303164196159a8563d1658a30ab2d17aaf6))
+* **deps:** bump release-it ([#673](https://github.com/huntridge-labs/argus/issues/673)) ([7dc4904](https://github.com/huntridge-labs/argus/commit/7dc4904d0204a4a9570c93705c4b591c91815682))
+* **deps:** bump the npm-major group across 1 directory with 2 updates ([#672](https://github.com/huntridge-labs/argus/issues/672)) ([f92d313](https://github.com/huntridge-labs/argus/commit/f92d313ae11d4b4be6b43d060ad49de11732b576))
+* **deps:** Update cli-scanners to v0.77.0 ([#670](https://github.com/huntridge-labs/argus/issues/670)) ([b34dd4d](https://github.com/huntridge-labs/argus/commit/b34dd4db73ec057c97515cebefb1e1598aa55b67))
+* **deps:** Update container-images ([#668](https://github.com/huntridge-labs/argus/issues/668)) ([35ccc7e](https://github.com/huntridge-labs/argus/commit/35ccc7e3b6c9ed5e7d731e659c59bf11f2f26da5))
+* **deps:** Update github-actions-minor-patch ([#623](https://github.com/huntridge-labs/argus/issues/623)) ([2ce3c79](https://github.com/huntridge-labs/argus/commit/2ce3c798f9f9badd732560a1fc301e24401e5ce7))
+* **deps:** Update github-actions-minor-patch ([#667](https://github.com/huntridge-labs/argus/issues/667)) ([5527f35](https://github.com/huntridge-labs/argus/commit/5527f354798873b2b0e4e6f9898b21c08567244a))
+* **deps:** Update python-deps ([#671](https://github.com/huntridge-labs/argus/issues/671)) ([1c53fa0](https://github.com/huntridge-labs/argus/commit/1c53fa0075ad7cebcbb6d1fb92c328baac512e27))
+* **deps:** Update tool-versions ([#678](https://github.com/huntridge-labs/argus/issues/678)) ([d3601ff](https://github.com/huntridge-labs/argus/commit/d3601ffbb43378b60ac0e8e8c9e6c13b07e9bac7))
+
+
 ## [1.16.1](https://github.com/huntridge-labs/argus/compare/1.16.0...1.16.1) (2026-12-08)
 
 ### Bug Fixes
