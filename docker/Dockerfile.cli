@@ -12,7 +12,7 @@ ARG TRIVY_VERSION=0.77.0
 ARG GRYPE_VERSION=0.122.1
 ARG SYFT_VERSION=1.57.2
 ARG GITLEAKS_VERSION=8.30.1
-ARG OPENGREP_VERSION=2.0.0
+ARG OPENGREP_VERSION=2.1.0
 ARG TARGETARCH
 
 RUN apk add --no-cache curl tar
@@ -61,7 +61,7 @@ LABEL org.opencontainers.image.licenses="AGPL-3.0"
 ARG PIP_VERSION=26.3
 ARG BANDIT_VERSION=1.9.4
 ARG PYYAML_VERSION=6.0.4
-ARG ZIZMOR_VERSION=1.32.0
+ARG ZIZMOR_VERSION=1.33.1
 
 # Install system packages and patch OS-level vulnerabilities. actionlint comes
 # from Alpine, not the upstream release binary: upstream is inactive and its
