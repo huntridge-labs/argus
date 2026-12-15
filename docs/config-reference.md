@@ -142,6 +142,16 @@ Keys a scanner doesn't read get a validation warning and are passed through as e
 </details>
 
 <details>
+<summary><strong><code>guarddog</code></strong></summary>
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `rules` | list[string] |  | Run only these GuardDog rules. |
+| `exclude_rules` | list[string] |  | GuardDog rule names to skip. |
+
+</details>
+
+<details>
 <summary><strong><code>lint-dockerfile</code></strong></summary>
 
 | Property | Type | Default | Description |

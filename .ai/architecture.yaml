@@ -554,6 +554,13 @@ scanners:
       network at scan time. Keys resolved via argus.core.secrets env-var indirection; adversarial prompts
       and model responses are never echoed into findings. See ADR-024 credential pattern.
   supply_chain:
+  - name: guarddog
+    purpose: Malicious-package heuristics (typosquat, install hooks, obfuscation) for requirements.txt, package.json, go.mod, Gemfile.lock
+    output: JSON
+    note: Opt-in (argus init never enables it); slow and network-bound (downloads every dependency). Container-first
+      via the digest-pinned ghcr.io/datadog/guarddog image (python entrypoint runs a stdlib runner per manifest),
+      local guarddog binary otherwise. capability-* rules are skipped; match code excerpts are never copied into
+      findings. No VEX; suppress with exclude_rules.
   - name: supply-chain
     purpose: GitHub Actions workflow security scanning via zizmor + actionlint
     output: JSON/SARIF
@@ -1076,6 +1083,7 @@ docsite:
     - kics
     - opengrep
     - supply-chain
+    - guarddog
     - zap
     - container
     - promptfoo
