@@ -2,4 +2,8 @@
 # See https://github.com/rhysd/actionlint/blob/main/docs/config.md
 
 self-hosted-runner:
-  labels: []
+  # GitHub-hosted labels that actionlint's built-in list doesn't know yet.
+  # Drop each one once an actionlint release adds it
+  # (ubuntu-26.04: https://github.com/rhysd/actionlint/issues/682).
+  labels:
+    - ubuntu-26.04-arm

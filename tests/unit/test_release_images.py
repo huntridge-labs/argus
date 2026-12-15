@@ -358,12 +358,13 @@ class TestBuildWorkflow:
         assert "needs.changes.result == 'success'" in jobs()["index"]["if"]
 
     @pytest.mark.parametrize("job,runner,arch", [
-        ("build-amd64", "ubuntu-latest", "linux/amd64"),
-        ("build-arm64", "ubuntu-24.04-arm", "linux/arm64"),
+        ("build-amd64", r"ubuntu-latest", "linux/amd64"),
+        # Any Ubuntu arm runner, so Renovate's runner bumps don't need a test edit.
+        ("build-arm64", r"ubuntu-[\d.]+-arm", "linux/arm64"),
     ])
     def test_each_platform_builds_on_its_own_runner(self, job, runner, arch):
         spec = jobs()[job]
-        assert spec["runs-on"] == runner
+        assert re.fullmatch(runner, spec["runs-on"])
         assert spec["permissions"] == {"contents": "read", "packages": "write"}
         assert spec["outputs"] == {"digests": "${{ steps.build.outputs.digests }}"}
         assert spec["if"] == "${{ needs.changes.outputs.rebuild != '[]' }}"
