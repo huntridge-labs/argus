@@ -8,7 +8,7 @@ LABEL org.opencontainers.image.licenses="AGPL-3.0"
 # in every Dockerfile (scripts/ci/check_tool_currency.py enforces it); Renovate
 # bumps it under the 7-day release-age policy (ADR-043).
 ARG PIP_VERSION=26.3
-ARG ZIZMOR_VERSION=1.32.0
+ARG ZIZMOR_VERSION=1.33.1
 
 # actionlint comes from Alpine, not the upstream release binary: upstream is
 # inactive and its last build carries old Go stdlib CVEs. Alpine rebuilds the
