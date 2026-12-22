@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [1.17.1](https://github.com/huntridge-labs/argus/compare/1.17.0...1.17.1) (2026-12-22)
+
+### Bug Fixes
+
+* **ci:** let Renovate update ghcr.io scanner images again ([#689](https://github.com/huntridge-labs/argus/issues/689)) ([cd399e5](https://github.com/huntridge-labs/argus/commit/cd399e54bbe35b856b1cd21c57bb45ff5bb26f6b)), closes [#688](https://github.com/huntridge-labs/argus/issues/688), references [#688](https://github.com/huntridge-labs/argus/issues/688)
+* **deps:** bump PyYAML to 6.0.5 and pin CI installs ([#685](https://github.com/huntridge-labs/argus/issues/685)) ([d17b993](https://github.com/huntridge-labs/argus/commit/d17b9939f1cb231bf910063f871c2750b5de17fe)), closes [#684](https://github.com/huntridge-labs/argus/issues/684), references [#684](https://github.com/huntridge-labs/argus/issues/684)
+* **viewer:** escape scan text in browser templates ([#683](https://github.com/huntridge-labs/argus/issues/683)) ([5a3c41a](https://github.com/huntridge-labs/argus/commit/5a3c41a70013ec5078fcd1788821f19d83eea9bf)), closes [#682](https://github.com/huntridge-labs/argus/issues/682)
+
+### Security Tools
+
+* **deps:** Update bridgecrew/checkov Docker tag to v3.4.15 ([#686](https://github.com/huntridge-labs/argus/issues/686)) ([0c0e6df](https://github.com/huntridge-labs/argus/commit/0c0e6df243835e08120ef2a8646e6d56b725fde1))
+* **deps:** update promptfoo to 0.128.0 ([#693](https://github.com/huntridge-labs/argus/issues/693)) ([564dba7](https://github.com/huntridge-labs/argus/commit/564dba7cddbf89aa323d1b567b5dbc6e8736f980)), closes [#691](https://github.com/huntridge-labs/argus/issues/691)
+* **deps:** update tflint, osv-scanner and ZAP images ([#692](https://github.com/huntridge-labs/argus/issues/692)) ([c83c240](https://github.com/huntridge-labs/argus/commit/c83c2401d1d5c6a3f83f4bbf7983fca2e03f3226)), closes [#690](https://github.com/huntridge-labs/argus/issues/690)
+
+### Dependencies
+
+* **deps:** bump python ([#681](https://github.com/huntridge-labs/argus/issues/681)) ([8295ffe](https://github.com/huntridge-labs/argus/commit/8295ffe9791f44083cf475697b55e1f1833485c5))
+* **deps:** bump the npm-minor-patch group with 2 updates ([#680](https://github.com/huntridge-labs/argus/issues/680)) ([24e2bbf](https://github.com/huntridge-labs/argus/commit/24e2bbf158ae1e7ec679849491ff0180fc6d4357))
+* **deps:** Update dependency pip to v26.3.1 ([#687](https://github.com/huntridge-labs/argus/issues/687)) ([193caa0](https://github.com/huntridge-labs/argus/commit/193caa08deec2b5e015e719a240be24220dc7cfe))
+
+
 ## [1.17.0](https://github.com/huntridge-labs/argus/compare/1.16.1...1.17.0) (2026-12-15)
 
 ### Features
