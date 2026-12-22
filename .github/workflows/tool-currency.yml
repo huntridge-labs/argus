@@ -39,6 +39,9 @@ jobs:
         with:
           python-version: '3.14'
 
+      - name: Install packaging
+        run: pip install packaging==26.4
+
       - name: Compare pins against adoptable upstream releases
         id: check
         env:
@@ -48,6 +51,9 @@ jobs:
           python scripts/ci/check_tool_currency.py --format=markdown > report.md
           echo "exit_code=$?" >> "$GITHUB_OUTPUT"
           set -e
+          # An empty report means the checker crashed. Stop here so the
+          # issue isn't overwritten with nothing.
+          [ -s report.md ]
           cat report.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upsert the report issue

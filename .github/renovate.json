@@ -225,6 +225,25 @@
       "automerge": false
     },
     {
+      "description": "Renovate can't read release dates from ghcr.io (renovatebot/renovate#39064), so minimumReleaseAge held these images forever. Open version bumps without a date, one PR per image so a young one can't hold up the rest; check_tool_currency.py --pin-age-base enforces the 7 days in CI from the GitHub release date (ADR-688). Digest-only re-pushes have no date anywhere, so they stay held for a person to confirm. Drop this rule when #39064 ships.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/**",
+        "!ghcr.io/huntridge-labs/**"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "groupName": null,
+      "rebaseWhen": "behind-base-branch",
+      "automerge": false
+    },
+    {
       "description": "Group all GitHub-released tool version bumps",
       "matchManagers": [
         "custom.regex"

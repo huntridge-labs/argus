@@ -27,6 +27,13 @@ Two independent checks:
     and depends on upstream release cadence, so by default it reports without
     failing — a tool releasing upstream is not a reason to redden ``main``.
 
+``pin age`` (``--pin-age-base``)
+    Fails when a ``ghcr.io`` image pin moved to a version younger than
+    ``--min-age-days``. Renovate can't read release dates from ghcr.io
+    (renovatebot/renovate#39064), so it opens those PRs without its own age
+    gate and this one stands in (ADR-688). Only pins that differ from the base
+    file are checked, so an ordinary PR never touches the network here.
+
 Why this exists: ``osv-scanner`` sat 46 days behind and ``tflint`` 17 days
 behind while Renovate's own dashboard listed both updates as available and
 its ``container-images`` group merged three times in between. Whatever the
@@ -38,10 +45,12 @@ Usage::
     python3 scripts/ci/check_tool_currency.py --consistency-only
     python3 scripts/ci/check_tool_currency.py --fail-on-stale   # CI gate
     python3 scripts/ci/check_tool_currency.py --format=markdown # issue body
+    python3 scripts/ci/check_tool_currency.py --pin-age-base=old_containers.py
 
 Exit codes:
   0 — nothing to report (or stale pins found without ``--fail-on-stale``)
-  1 — a consistency mismatch, or staleness with ``--fail-on-stale``
+  1 — a consistency mismatch, staleness with ``--fail-on-stale``, or a changed
+      ghcr.io pin that is too young or can't be dated
   2 — upstream could not be queried (network); never a hard failure
 """
 from __future__ import annotations
@@ -49,6 +58,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import glob
+import http.client
 import json
 import os
 import re
@@ -59,6 +69,10 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
+
+# Required, not optional: when this was a guarded import, the weekly job ran
+# without it and called every pin "not comparable" (#688).
+from packaging.version import InvalidVersion, parse
 
 # Tools pinned in BOTH argus/containers.py and docker/Dockerfile.cli.
 # image key in OFFICIAL_IMAGES -> ARG prefix in the Dockerfile.
@@ -114,6 +128,9 @@ RETRYABLE_STATUS: frozenset[int] = frozenset({403, 429, 500, 502, 503, 504})
 # (a path, query, fragment, or userinfo) could re-target the request.
 REPO_SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 FETCH_ATTEMPTS = 3
+# HTTPException covers a connection cut mid-body (IncompleteRead), which is not
+# an OSError. ValueError covers a truncated body that fails json.load.
+FETCH_ERRORS = (urllib.error.URLError, OSError, http.client.HTTPException, ValueError)
 BACKOFF_BASE_SECONDS = 2.0
 MAX_BACKOFF_SECONDS = 30.0
 
@@ -141,8 +158,7 @@ def is_newer(candidate: str, pinned: str) -> bool | None:
     """Is ``candidate`` a real upgrade over ``pinned``?
 
     ``True`` / ``False`` for an orderable pair, ``None`` when the two
-    cannot be ordered at all (a non-semver tag like ``latest``, or a
-    missing ``packaging``).
+    cannot be ordered at all (a non-semver tag like ``latest``).
 
     Ordering matters here, not inequality. Our pin routinely sits AHEAD
     of the newest *eligible* upstream release for two ordinary reasons:
@@ -156,12 +172,6 @@ def is_newer(candidate: str, pinned: str) -> bool | None:
     Note string comparison is not a shortcut here: ``"3.3.9" > "3.3.11"``
     is True lexicographically and False numerically.
     """
-    try:
-        from packaging.version import InvalidVersion, parse
-    except ImportError:
-        # Declared in pyproject.toml [project].dependencies; only an
-        # exotic env reaches this. Report unknown rather than guess.
-        return None
     try:
         return parse(normalise(candidate)) > parse(normalise(pinned))
     except InvalidVersion:
@@ -296,7 +306,7 @@ def fetch_releases(
             if exc.code not in RETRYABLE_STATUS:
                 raise
             last_error = exc
-        except (urllib.error.URLError, OSError, ValueError) as exc:
+        except FETCH_ERRORS as exc:
             # ValueError covers a truncated body failing json.load, which is
             # as transient as the socket error that caused it.
             last_error = exc
@@ -353,7 +363,7 @@ def check_currency(
             continue
         try:
             releases = fetch_releases(repo)
-        except (urllib.error.URLError, OSError, ValueError) as exc:
+        except FETCH_ERRORS as exc:
             unknown.append(
                 Finding(
                     "unknown",
@@ -389,6 +399,57 @@ def check_currency(
         # are allowed to adopt. Not stale, and not worth a line — see
         # is_newer() for why being ahead is the normal case.
     return stale, unknown
+
+
+def parse_ghcr_images(source: str) -> dict[str, str]:
+    """Map image key -> pinned version for third-party ``ghcr.io`` images."""
+    return {
+        m.group("key"): m.group("version")
+        for m in IMAGE_RE.finditer(source)
+        if m.group("image").startswith("ghcr.io/")
+        and not m.group("image").startswith("ghcr.io/huntridge-labs/")
+    }
+
+
+def check_pin_age(
+    base: dict[str, str], head: dict[str, str], min_age_days: int, now: dt.datetime
+) -> list[str]:
+    """Problems with ``ghcr.io`` pins whose version changed from ``base``.
+
+    Fails closed: a pin that can't be dated is a problem, not a pass.
+    """
+    problems: list[str] = []
+    for key, version in sorted(head.items()):
+        if normalise(base.get(key, "")) == normalise(version):
+            continue
+        repo = UPSTREAM_REPOS.get(key)
+        if repo is None:
+            problems.append(f"{key}: add it to UPSTREAM_REPOS so its release can be dated")
+            continue
+        try:
+            releases = fetch_releases(repo)
+        except FETCH_ERRORS as exc:
+            problems.append(f"{key}: could not query {repo}: {exc}")
+            continue
+        published = next(
+            (
+                r["published_at"]
+                for r in releases
+                if r.get("published_at") and normalise(r["tag_name"]) == normalise(version)
+            ),
+            None,
+        )
+        if published is None:
+            problems.append(f"{key}: {repo} has no recent GitHub release for {version}")
+            continue
+        released = dt.datetime.fromisoformat(published.replace("Z", "+00:00"))
+        eligible = released + dt.timedelta(days=min_age_days)
+        if now < eligible:
+            problems.append(
+                f"{key}: {version} is under {min_age_days} days old. "
+                f"Re-run this check after {eligible:%Y-%m-%d %H:%M} UTC"
+            )
+    return problems
 
 
 def render(report: Report, fmt: str, min_age_days: int) -> str:
@@ -444,10 +505,28 @@ def main(argv: list[str] | None = None) -> int:
         help="Directory whose Dockerfile* must agree on CROSS_DOCKERFILE_ARGS "
         "(default: the directory holding --dockerfile)",
     )
+    parser.add_argument(
+        "--pin-age-base",
+        metavar="FILE",
+        help="Only check that ghcr.io pins changed since this copy of "
+        "containers.py are at least --min-age-days old",
+    )
     args = parser.parse_args(argv)
 
     with open(args.containers) as fh:
-        images = parse_images(fh.read())
+        source = fh.read()
+    if args.pin_age_base:
+        with open(args.pin_age_base) as fh:
+            base = parse_ghcr_images(fh.read())
+        problems = check_pin_age(
+            base, parse_ghcr_images(source), args.min_age_days, dt.datetime.now(dt.timezone.utc)
+        )
+        for problem in problems:
+            print(f"TOO NEW OR UNDATED  {problem}")
+        if not problems:
+            print("Changed ghcr.io pins are old enough.")
+        return 1 if problems else 0
+    images = parse_images(source)
     with open(args.dockerfile) as fh:
         args_versions = parse_args_versions(fh.read())
     dockerfile_dir = args.dockerfile_dir or os.path.dirname(args.dockerfile) or "."

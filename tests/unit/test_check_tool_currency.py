@@ -17,6 +17,7 @@ behaviours that made it useful on its first run:
 from __future__ import annotations
 
 import datetime as dt
+import http.client
 import io
 import json
 import urllib.error
@@ -283,13 +284,14 @@ class TestFetchReleasesRetry:
 
     def test_retries_5xx_and_transport_errors(self, monkeypatch):
         releases = [_release("v1.0.0", 30)]
-        calls = self._patch_urlopen(
-            monkeypatch, [_http_error(503), urllib.error.URLError("reset"), releases]
-        )
+        calls = self._patch_urlopen(monkeypatch, [
+            _http_error(503), urllib.error.URLError("reset"),
+            http.client.IncompleteRead(b"half"), releases,
+        ])
 
-        got = ctc.fetch_releases("anchore/syft", sleep=lambda _: None)
+        got = ctc.fetch_releases("anchore/syft", attempts=4, sleep=lambda _: None)
 
-        assert got == releases and len(calls) == 3
+        assert got == releases and len(calls) == 4
 
     def test_does_not_retry_a_404(self, monkeypatch):
         """A renamed repo is a config bug — surface it instead of burning quota."""
@@ -368,6 +370,60 @@ class TestRetryDelay:
 
     def test_tolerates_an_error_with_no_headers(self):
         assert ctc._retry_delay(OSError("reset"), 1) == 2.0
+
+
+class TestPinAge:
+    """ghcr.io pins changed by a PR must be past the 7-day wait (ADR-688)."""
+
+    BASE = '"tflint": "ghcr.io/terraform-linters/tflint:v0.64.0@sha256:' + "a" * 64 + '"'
+
+    def _check(self, monkeypatch, head: str, releases) -> list[str]:
+        monkeypatch.setattr(ctc, "fetch_releases", releases)
+        return ctc.check_pin_age(
+            ctc.parse_ghcr_images(self.BASE), ctc.parse_ghcr_images(head), 7, NOW
+        )
+
+    def test_old_enough_bump_passes(self, monkeypatch):
+        head = self.BASE.replace("v0.64.0", "v0.66.0")
+        assert self._check(monkeypatch, head, lambda repo: [_release("v0.66.0", 7)]) == []
+
+    def test_young_bump_fails_with_the_date_to_retry(self, monkeypatch):
+        head = self.BASE.replace("v0.64.0", "v0.66.0")
+        problems = self._check(monkeypatch, head, lambda repo: [_release("v0.66.0", 6)])
+        assert len(problems) == 1
+        assert "after 2026-08-05 12:00 UTC" in problems[0]
+
+    def test_unchanged_pin_never_hits_the_network(self, monkeypatch):
+        def boom(repo):
+            raise AssertionError("should not be called")
+
+        assert self._check(monkeypatch, self.BASE, boom) == []
+
+    def test_undatable_pins_fail_closed(self, monkeypatch):
+        def down(repo):
+            raise OSError("timeout")
+
+        head = self.BASE.replace("v0.64.0", "v0.66.0")
+        assert self._check(monkeypatch, head, down)
+        assert self._check(monkeypatch, head, lambda repo: [_release("v0.65.0", 30)])
+        unknown = self.BASE.replace("tflint", "newtool")
+        assert "UPSTREAM_REPOS" in self._check(monkeypatch, unknown, down)[0]
+
+    def test_other_registries_and_our_own_images_are_skipped(self):
+        assert ctc.parse_ghcr_images(CONTAINERS_SNIPPET) == {}
+        assert ctc.parse_ghcr_images('"cli": "ghcr.io/huntridge-labs/argus/cli:1.17.0"') == {}
+
+    def test_every_shipped_ghcr_image_can_be_dated(self):
+        with open("argus/containers.py") as fh:
+            assert set(ctc.parse_ghcr_images(fh.read())) <= set(ctc.UPSTREAM_REPOS)
+
+    def test_exit_code(self, tmp_path, monkeypatch):
+        (tmp_path / "base.py").write_text(self.BASE)
+        (tmp_path / "head.py").write_text(self.BASE.replace("v0.64.0", "v0.66.0"))
+        argv = ["--containers", str(tmp_path / "head.py"), "--pin-age-base"]
+        monkeypatch.setattr(ctc, "fetch_releases", lambda repo: [])
+        assert ctc.main(argv + [str(tmp_path / "base.py")]) == 1
+        assert ctc.main(argv + [str(tmp_path / "head.py")]) == 0
 
 
 class TestExitCodes:

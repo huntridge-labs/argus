@@ -1,0 +1,34 @@
+id: ADR-688
+title: "Enforce the 7-day wait for ghcr.io images in CI, because Renovate can't date them"
+date: '2026-12-22'
+status: proposed
+context: |-
+  Renovate waits 7 days after a release before proposing it. It gets no
+  release date from ghcr.io (renovatebot/renovate#39064), and since v42 a
+  missing date counts as "too new". osv-scanner, tflint, ZAP, promptfoo and
+  guarddog were therefore held forever and only moved by hand. The weekly Tool
+  Currency report should have caught it, but it ran without `packaging` and
+  called every version "not comparable".
+decision: |-
+  - Renovate opens version bumps for third-party ghcr.io images without a date
+    (`timestamp-optional`), one PR per image.
+  - `check_tool_currency.py --pin-age-base` fails a PR that moves a ghcr.io pin
+    to a release under 7 days old, using the GitHub release date. A pin it
+    can't date also fails.
+  - Digest-only re-pushes stay held. They have no date to check, so a person
+    confirms them.
+  - `packaging` is a hard import in the checker, and the workflow installs it.
+alternatives_considered:
+- name: timestamp-optional with no check of our own
+  rejected_because: It drops the 7-day wait, which exists because of the March 2026 Trivy attack.
+- name: Track the versions through the github-releases datasource
+  rejected_because: That has dates but no image digest, so the tag would move and leave the old digest behind.
+- name: Keep bumping by hand from the weekly report
+  rejected_because: That is what already failed for months.
+consequences:
+  positive:
+  - ghcr.io scanners get update PRs again, with the same 7-day wait.
+  - A young release can't hold up the other images.
+  negative:
+  - A PR for a young release stays red until someone re-runs the check or Renovate rebases it.
+  - Remove the rule and the check once Renovate can date ghcr.io images.

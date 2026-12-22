@@ -121,6 +121,19 @@ jobs:
         if: matrix.python-version == '3.15'
         run: python scripts/ci/check_tool_currency.py --consistency-only
 
+      # Renovate can't date ghcr.io images, so our 7-day wait is enforced here
+      # for any ghcr.io pin this PR changes (ADR-688). Re-run once the date in
+      # the message has passed.
+      - name: Check changed ghcr.io pins are at least 7 days old
+        if: github.event_name == 'pull_request' && matrix.python-version == '3.15'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git fetch --no-tags --depth=1 origin "refs/heads/$BASE_REF"
+          git show FETCH_HEAD:argus/containers.py > "$RUNNER_TEMP/base_containers.py"
+          python scripts/ci/check_tool_currency.py --pin-age-base="$RUNNER_TEMP/base_containers.py"
+
       - name: Check .ai/ files are in sync with the SDK
         if: matrix.python-version == '3.15'
         run: python -m scripts.ci.check_architecture_sync
