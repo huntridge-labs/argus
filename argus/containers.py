@@ -48,7 +48,7 @@ OFFICIAL_IMAGES = {
     # API keys + network at scan time. Pinned to an immutable version tag
     # + digest (Renovate-managed), like every other image here — the
     # publisher's ``:latest`` is mutable and silently drifts.
-    "promptfoo": "ghcr.io/promptfoo/promptfoo:0.122.0@sha256:53d9faa8813d9eecdc91a65dbb3dbdd87dd9e9aab9a9900c5a2cda3276909206",
+    "promptfoo": "ghcr.io/promptfoo/promptfoo:0.128.0@sha256:19b002614059f5bac94e987af2ee4b9ae6881b20aa3dd3de71808225a267abe8",
     # GuardDog (Datadog) malicious-package scanner. Opt-in; downloads every
     # dependency at scan time, so it needs the network. The image's ENTRYPOINT
     # is ``guarddog`` and the digest is the multi-arch index digest of v3.2.0.
