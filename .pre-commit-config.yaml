@@ -104,7 +104,7 @@ repos:
         # runtime deps. Declared here (pinned) so the hook works in any
         # checkout, worktree, or fresh clone, not only inside a dev venv.
         additional_dependencies:
-          - PyYAML==6.0.3
+          - PyYAML==6.0.5
           - packaging==26.3
           - yamllint==1.38.0
           - flake8==7.3.0
@@ -117,7 +117,7 @@ repos:
         # Imports the scanner registry, so it needs the same runtime deps as
         # check-cli-docs above.
         additional_dependencies:
-          - PyYAML==6.0.3
+          - PyYAML==6.0.5
           - packaging==26.3
           - yamllint==1.38.0
           - flake8==7.3.0
@@ -129,7 +129,7 @@ repos:
         language: python
         # Imports the scanner registry, so it needs the same runtime deps.
         additional_dependencies:
-          - PyYAML==6.0.3
+          - PyYAML==6.0.5
           - packaging==26.3
           - yamllint==1.38.0
           - flake8==7.3.0
@@ -141,7 +141,7 @@ repos:
         language: python
         # Imports the scanner registry, so it needs the same runtime deps.
         additional_dependencies:
-          - PyYAML==6.0.3
+          - PyYAML==6.0.5
           - packaging==26.3
           - yamllint==1.38.0
           - flake8==7.3.0

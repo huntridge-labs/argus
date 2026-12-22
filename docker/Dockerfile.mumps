@@ -56,7 +56,7 @@ RUN pip install --no-cache-dir --upgrade "pip==${PIP_VERSION}" && \
     apk add --no-cache --virtual .ts-build-deps gcc musl-dev python3-dev && \
     pip install --no-cache-dir \
         "tree-sitter==${TREE_SITTER_VERSION}" \
-        "PyYAML>=6.0.2" \
+        "PyYAML>=6.0.5" \
         "packaging>=21" && \
     apk del .ts-build-deps
 
