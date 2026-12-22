@@ -56,7 +56,11 @@ _STATIC_DIR = _SERVE_DIR / "static"
 # we deliberately drop 'unsafe-inline' for style-src so a future
 # template edit that re-introduces an inline style= will fail loudly
 # in devtools rather than silently loosen the policy.
-_CSP = "default-src 'self'; style-src 'self'; script-src 'self'"
+# form-action and base-uri don't fall back to default-src, so set both.
+_CSP = (
+    "default-src 'self'; style-src 'self'; script-src 'self'; "
+    "form-action 'self'; base-uri 'none'"
+)
 
 
 def _resolve_scan(
@@ -386,6 +390,8 @@ def create_app(
 
     import time as _time
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
+    # Starlette only autoescapes .html/.htm/.xml names, not our .html.j2.
+    templates.env.autoescape = True
     templates.env.globals["static_v"] = int(_time.time())
     app.state.templates = templates
     app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")

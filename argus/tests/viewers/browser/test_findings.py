@@ -7,6 +7,7 @@ TUI, and the empty-filter / no-match edge cases.
 from __future__ import annotations
 
 import json
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -494,7 +495,7 @@ class TestSeverityHint:
         resp = client.get("/findings?min_severity=nonsense")
         assert resp.status_code == 200
         # Hint is rendered + explains the fallback. Unfiltered rows show.
-        assert "Unrecognized severity 'nonsense'" in resp.text
+        assert "Unrecognized severity 'nonsense'" in unescape(resp.text)
         assert "filter-hint" in resp.text
 
     def test_valid_severity_no_hint(self, tmp_path):
