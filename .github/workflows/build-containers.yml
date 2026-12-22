@@ -232,7 +232,7 @@ jobs:
 
       - name: Build and install Argus wheel
         run: |
-          pip install --quiet build pyyaml==6.0.5
+          pip install --quiet build==1.6.1 pyyaml==6.0.5
           python -m build --wheel
           pip install dist/*.whl
           echo "Installed: $(argus --version)"

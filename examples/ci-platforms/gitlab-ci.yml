@@ -22,7 +22,7 @@ argus-scan:
     DOCKER_HOST: tcp://docker:2375
 
   before_script:
-    - pip install pyyaml  # Will become: pip install argus-security
+    - pip install pyyaml==6.0.5  # Will become: pip install argus-security
 
   script:
     - python -m argus scan

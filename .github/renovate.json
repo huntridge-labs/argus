@@ -209,6 +209,32 @@
       ],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "tree-sitter"
+    },
+    {
+      "customType": "regex",
+      "description": "Exact Python pins (name==version) in workflow, composite action, example and pre-commit installs (PyPI). No built-in manager reads these.",
+      "managerFilePatterns": [
+        ".github/workflows/*.yml",
+        ".github/actions/*/action.yml",
+        ".pre-commit-config.yaml",
+        "examples/**/*.yml",
+        "examples/ci-platforms/Jenkinsfile"
+      ],
+      "matchStrings": [
+        "(?<depName>[A-Za-z0-9][A-Za-z0-9._-]*)==(?<currentValue>\\d[\\w.]*)"
+      ],
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
+      "description": "Copilot CLI version in composite actions (npm)",
+      "managerFilePatterns": [
+        ".github/actions/*/action.yml"
+      ],
+      "matchStrings": [
+        "npm install -g (?<depName>@github/copilot)@(?<currentValue>\\d[\\d.]*)"
+      ],
+      "datasourceTemplate": "npm"
     }
   ],
   "packageRules": [
@@ -260,6 +286,37 @@
       "rangeStrategy": "update-lockfile",
       "groupName": "python-deps",
       "automerge": false
+    },
+    {
+      "description": "One PR for the exact pins in CI installs and pre-commit hooks. Weekly, because the Copilot CLI releases almost daily.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDatasources": [
+        "npm",
+        "pypi"
+      ],
+      "matchFileNames": [
+        ".github/**",
+        ".pre-commit-config.yaml",
+        "examples/**"
+      ],
+      "groupName": "ci-tool-pins",
+      "schedule": [
+        "after 6am and before 9am on monday"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "The docs site is built for MkDocs 1.x and Material 9.x. Moving to the next major is a deliberate change.",
+      "matchDepNames": [
+        "mkdocs",
+        "mkdocs-material"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
     },
     {
       "description": "requires-python stays an uncapped floor (>=3.11); new Python versions are adopted by adding them to the CI matrices, never by rewriting this range.",
