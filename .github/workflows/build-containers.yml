@@ -157,7 +157,7 @@ jobs:
 
       - name: Install Argus SDK
         run: |
-          pip install --quiet pyyaml
+          pip install --quiet pyyaml==6.0.5
           echo "PYTHONPATH=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
 
       # Scan the built image with the Argus SDK (Trivy + Grype, deduped by
@@ -232,7 +232,7 @@ jobs:
 
       - name: Build and install Argus wheel
         run: |
-          pip install --quiet build pyyaml
+          pip install --quiet build pyyaml==6.0.5
           python -m build --wheel
           pip install dist/*.whl
           echo "Installed: $(argus --version)"
@@ -457,7 +457,7 @@ jobs:
 
       - name: Install Argus SDK
         run: |
-          pip install --quiet pyyaml
+          pip install --quiet pyyaml==6.0.5
           echo "PYTHONPATH=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
 
       # Build combined report with summary table + per-container sections

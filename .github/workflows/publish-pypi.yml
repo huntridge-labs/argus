@@ -66,7 +66,7 @@ jobs:
 
       - name: Safety check
         run: |
-          pip install pyyaml
+          pip install pyyaml==6.0.5
           python -m scripts.ci.check_package
 
       - name: Upload build artifacts

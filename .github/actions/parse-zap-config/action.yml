@@ -79,7 +79,7 @@ runs:
 
     - name: Install dependencies
       shell: bash
-      run: pip install -q pyyaml
+      run: pip install -q pyyaml==6.0.5
 
     - name: Parse ZAP config
       id: parse

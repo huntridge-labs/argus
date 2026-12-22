@@ -706,7 +706,7 @@ jobs:
         # hook. The wheel built here references signed, promoted images.
         if: env.RELEASED == 'true'
         run: |
-          pip install build pyyaml
+          pip install build pyyaml==6.0.5
           python -m build
 
       - name: Safety check
