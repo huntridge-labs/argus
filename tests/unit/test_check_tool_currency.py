@@ -293,6 +293,15 @@ class TestFetchReleasesRetry:
 
         assert got == releases and len(calls) == 4
 
+    def test_drops_the_token_after_a_403(self, monkeypatch):
+        calls = self._patch_urlopen(monkeypatch, [_http_error(403), []])
+        monkeypatch.setattr(ctc, "_gh_token", lambda: "t0ken")
+
+        ctc.fetch_releases("aquasecurity/trivy", sleep=lambda _: None)
+
+        assert calls[0].get_header("Authorization") == "Bearer t0ken"
+        assert calls[1].get_header("Authorization") is None
+
     def test_does_not_retry_a_404(self, monkeypatch):
         """A renamed repo is a config bug — surface it instead of burning quota."""
         calls = self._patch_urlopen(monkeypatch, [_http_error(404)])

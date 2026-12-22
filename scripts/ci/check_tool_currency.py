@@ -306,6 +306,10 @@ def fetch_releases(
             if exc.code not in RETRYABLE_STATUS:
                 raise
             last_error = exc
+            if exc.code == 403:
+                # aquasecurity and bridgecrewio refuse the Actions token on
+                # every run, but their releases are public.
+                token = None
         except FETCH_ERRORS as exc:
             # ValueError covers a truncated body failing json.load, which is
             # as transient as the socket error that caused it.
