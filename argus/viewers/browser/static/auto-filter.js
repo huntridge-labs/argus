@@ -14,7 +14,7 @@
  *
  * Security note on innerHTML: the fragment comes from this same
  * origin's /findings?partial=1 endpoint, which renders via Jinja2
- * with autoescape on (default for .html.j2 templates). All scanner-
+ * with autoescape on (set in create_app; not a default). All scanner-
  * supplied strings are HTML-escaped before they reach the wire.
  * Combined with the CSP 'script-src self' header — which blocks any
  * inline <script> that might slip through — the attack surface for

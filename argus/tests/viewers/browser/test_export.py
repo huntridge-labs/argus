@@ -8,6 +8,7 @@ affordances baked into the findings template.
 from __future__ import annotations
 
 import json
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -194,7 +195,7 @@ class TestExportMenuUI:
         client = TestClient(app)
         resp = client.get("/findings?min_severity=high&sort=id")
         # Download href carries the same filters + download=1.
-        assert "format=csv&min_severity=high" in resp.text
+        assert "format=csv&min_severity=high" in unescape(resp.text)
         assert "sort=id" in resp.text
         assert "download=1" in resp.text
         # Copy button carries the same URL without download=1 so the
