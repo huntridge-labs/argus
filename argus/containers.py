@@ -36,15 +36,14 @@ OFFICIAL_IMAGES = {
     # ``:latest`` moves on every upstream push (2026-10-21), which breaks
     # the tag@digest manifest check even when the digest is unchanged.
     "kics": "checkmarx/kics:v2.2.3@sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff9ce1ceac5430634120",
-    "osv-scanner": "ghcr.io/google/osv-scanner:v2.5.1@sha256:8108ae94eadea5a02c9bec6e646909d5b790b44bd62d7f5b7f0b1d6d0ffc7734",
-    # Upstream re-pushes the 2.17.0 tag on rebuilds (2026-08, 2026-10 twice),
+    "osv-scanner": "ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde",
+    # Upstream re-pushes version tags on rebuilds (2.17.0 moved three times),
     # so `manifest inspect` of tag@digest stops verifying even though the
     # pinned digest still pulls. check_container_images flags that on
     # purpose (confirm the vendor pushed it, then re-pin); platform reads
     # go through `container_runtime.manifest_ref` and ask about the digest
-    # alone. Re-pinned 2026-10-19 to the 2026-10-16 "Release Main Docker"
-    # rebuild (dispatched by maintainer thc202; same amd64/arm64 set).
-    "zap": "ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af",
+    # alone.
+    "zap": "ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c",
     # promptfoo LLM red-team / eval. Opt-in scanner; requires provider
     # API keys + network at scan time. Pinned to an immutable version tag
     # + digest (Renovate-managed), like every other image here — the
@@ -68,7 +67,7 @@ OFFICIAL_IMAGES = {
     # lint-terraform docker fallbacks. terraform fmt/validate run via
     # the official Hashicorp image; tflint via its official image.
     "terraform": "hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f",
-    "tflint": "ghcr.io/terraform-linters/tflint:v0.64.0@sha256:1c595f42d794c32c45a6ea8b58655fd66433d4ca3b1bc631c574a48d120bd19f",
+    "tflint": "ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc",
     # lint-javascript via eslint. pipelinecomponents/eslint is the most
     # widely-used multi-arch eslint image. Pin a semver tag: upstream moves
     # ``:latest`` on every release, which broke the manifest check for a
