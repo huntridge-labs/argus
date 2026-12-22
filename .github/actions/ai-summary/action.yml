@@ -47,7 +47,7 @@ runs:
     - name: Install Copilot CLI
       if: inputs.provider == 'copilot'
       shell: bash
-      run: npm install -g @github/copilot
+      run: npm install -g @github/copilot@1.0.127
 
     - name: Download scanner summaries
       if: inputs.skip_download == 'false'

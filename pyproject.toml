@@ -35,7 +35,7 @@ classifiers = [
 dependencies = [
     # Floors bumped past known-CVE versions (CVE-2017-18342 was pre-6.0;
     # 6.0.0 / 6.0.1 had stability fixes worth requiring at the floor).
-    "PyYAML>=6.0.2",
+    "PyYAML>=6.0.5",
     # Linting is a core scan capability, not optional. Tools that are
     # themselves Python packages get bundled directly so
     # ``argus scan lint-*`` works after a clean

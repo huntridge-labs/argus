@@ -21,7 +21,7 @@ pipeline {
         stage('Setup') {
             steps {
                 checkout scm
-                sh 'pip install pyyaml'  // Will become: pip install argus-security
+                sh 'pip install pyyaml==6.0.5'  // Will become: pip install argus-security
             }
         }
 

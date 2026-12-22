@@ -68,7 +68,7 @@ runs:
 
     - name: Install dependencies
       shell: bash
-      run: pip install -q pyyaml python-slugify
+      run: pip install -q pyyaml==6.0.5 python-slugify==9.2.1
 
     - name: Parse container config
       id: parse

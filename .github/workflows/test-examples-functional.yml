@@ -88,7 +88,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install PyYAML
-        run: pip install PyYAML
+        run: pip install PyYAML==6.0.5
 
       - name: Validate YAML syntax
         run: |
@@ -236,7 +236,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install PyYAML
-        run: pip install PyYAML
+        run: pip install PyYAML==6.0.5
 
       - name: Audit example with-keys against action.yml inputs
         run: |

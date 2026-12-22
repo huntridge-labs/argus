@@ -36,7 +36,7 @@ jobs:
           python-version: '3.14'
 
       - name: Install build tools
-        run: pip install build
+        run: pip install build==1.6.1
 
       - name: Set dev version for TestPyPI
         env:
@@ -66,7 +66,7 @@ jobs:
 
       - name: Safety check
         run: |
-          pip install pyyaml
+          pip install pyyaml==6.0.5
           python -m scripts.ci.check_package
 
       - name: Upload build artifacts
