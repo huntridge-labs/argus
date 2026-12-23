@@ -101,10 +101,13 @@ class GrypeScanner:
             ]
             result = subprocess.run(cmd, capture_output=True, text=True)
             if not output_file.exists():
+                error = result.stderr.strip() or "grype produced no output"
                 return ScanResult(
                     scanner=self.name,
                     metadata={
-                        "error": result.stderr.strip() or "grype produced no output",
+                        "execution_failed": True,
+                        "execution_failure_reason": error[:400],
+                        "error": error,
                         "returncode": result.returncode,
                     },
                 )
