@@ -223,6 +223,25 @@ def _failure_result(
     return ScanResult(scanner=scanner_name, metadata=metadata)
 
 
+def _mark_error_as_failed(result: ScanResult) -> ScanResult:
+    """Turn a top-level ``metadata["error"]`` into ``execution_failed``.
+
+    A scanner that records an error but not the failure flag would show as
+    0 findings and PASS. Results already marked failed, parse-failed or
+    partially failed are left alone. ``error`` itself stays.
+    """
+    meta = result.metadata
+    if (
+        meta.get("error")
+        and not meta.get("execution_failed")
+        and not meta.get("parse_failed")
+        and not result.partial_failure
+    ):
+        meta["execution_failed"] = True
+        meta["execution_failure_reason"] = str(meta["error"])[:400]
+    return result
+
+
 class ArgusEngine:
     """Orchestrates registered scanners and aggregates their results."""
 
@@ -536,6 +555,7 @@ class ArgusEngine:
         result = self._run_scanner_with_timeout(
             scanner, scan_path, config_dict, timeout,
         )
+        result = _mark_error_as_failed(result)
 
         # Record tool version in metadata for audit trail
         if result.metadata.get("execution") == "container":
