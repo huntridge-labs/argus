@@ -42,11 +42,16 @@ class TrivyIacScanner:
                 text=True,
             )
 
+            # No report means trivy didn't finish: a crash, or its own 5 minute
+            # default timeout. Say so, or it reads as a clean scan.
             if json_result.returncode != 0 and not json_output.exists():
+                error = json_result.stderr.strip() or "trivy produced no output"
                 return ScanResult(
                     scanner=self.name,
                     metadata={
-                        "error": json_result.stderr.strip(),
+                        "execution_failed": True,
+                        "execution_failure_reason": error[:400],
+                        "error": error,
                         "returncode": json_result.returncode,
                     },
                 )
