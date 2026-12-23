@@ -66,6 +66,12 @@ class JsonlintLinter:
             capture_output=True,
             text=True,
         )
+        # jsonlint exits 1 for invalid JSON; anything else is the tool failing.
+        if result.returncode not in (0, 1):
+            raise RuntimeError(
+                f"jsonlint exited with code {result.returncode}: "
+                f"{result.stderr.strip()[:300]}"
+            )
         if result.returncode != 0:
             error_msg = result.stderr.strip() or result.stdout.strip()
             return Finding(

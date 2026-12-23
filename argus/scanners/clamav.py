@@ -10,6 +10,18 @@ from argus.core.models import Finding, ScanResult, Severity
 from argus.core.version import parse_tool_version
 
 _FOUND_PATTERN = re.compile(r"^(.+):\s+(.+)\s+FOUND$")
+# The container command echoes clamscan's exit code so parse_results can see it.
+_EXIT_PATTERN = re.compile(r"^clamscan exit code: (\d+)$", re.MULTILINE)
+# clamscan exits 0 = clean, 1 = malware found, 2 = error. Only 2 is a failure.
+_OK_EXIT_CODES = (0, 1)
+
+
+def _exit_failure(code: int, detail: str = "") -> dict:
+    """Failure metadata for a clamscan run that exited with an error code."""
+    reason = f"clamscan exited with code {code}"
+    if detail.strip():
+        reason += f": {detail.strip()}"
+    return {"execution_failed": True, "execution_failure_reason": reason[:400]}
 
 
 class ClamavScanner:
@@ -43,36 +55,59 @@ class ClamavScanner:
         (issue #168-N). Redirecting to a tmpfs-style ``/tmp`` path
         sidesteps the permissions problem; the DB is re-downloaded on
         every run as the trade-off.
+
+        freshclam needs the ``--datadir=DIR`` form, and as root it drops to
+        the ``clamav`` user, who must own the directory.
         """
         return [
             "-c",
             (
                 "mkdir -p /tmp/clamav-db && "
-                "freshclam --datadir /tmp/clamav-db --quiet && "
-                "clamscan --database /tmp/clamav-db --recursive /workspace"
+                '{ [ "$(id -u)" != 0 ] || chown clamav /tmp/clamav-db; } && '
+                "freshclam --datadir=/tmp/clamav-db --quiet && "
+                "{ clamscan --database=/tmp/clamav-db --recursive /workspace; "
+                'echo "clamscan exit code: $?"; }'
             ),
         ]
 
     def scan(self, path: str, config: dict | None = None) -> ScanResult:
         """Run ClamAV against the given path and return results."""
-        # Run detailed scan (no summary) to capture per-file results
-        detail_result = subprocess.run(
-            ["clamscan", "--recursive", "--no-summary", path],
-            capture_output=True,
-            text=True,
-        )
+        try:
+            # Run detailed scan (no summary) to capture per-file results
+            detail_result = subprocess.run(
+                ["clamscan", "--recursive", "--no-summary", path],
+                capture_output=True,
+                text=True,
+            )
 
-        # Run with summary for metadata
-        summary_result = subprocess.run(
-            ["clamscan", "--recursive", path],
-            capture_output=True,
-            text=True,
-        )
+            # Run with summary for metadata
+            summary_result = subprocess.run(
+                ["clamscan", "--recursive", path],
+                capture_output=True,
+                text=True,
+            )
+        except FileNotFoundError as exc:
+            return ScanResult(
+                scanner=self.name,
+                metadata={
+                    "execution_failed": True,
+                    "execution_failure_reason": (
+                        f"Tool not found: {exc.filename or 'clamscan'}"
+                    ),
+                },
+            )
 
         combined_output = detail_result.stdout
         findings = self.parse_results_text(combined_output)
 
         summary_metadata = self._parse_summary(summary_result.stdout)
+
+        # Exit 2 can come with detections (some files unreadable), so keep
+        # the findings and mark the run failed.
+        for run in (detail_result, summary_result):
+            if run.returncode not in _OK_EXIT_CODES:
+                summary_metadata.update(_exit_failure(run.returncode, run.stderr))
+                break
 
         return ScanResult(
             scanner=self.name,
@@ -96,9 +131,19 @@ class ClamavScanner:
         return parse_tool_version(["clamscan", "--version"], r"^ClamAV ([0-9.]+)")
 
     def parse_results(self, raw_output_path: Path) -> list[Finding]:
-        """Parse ClamAV text output file into findings."""
+        """Parse ClamAV text output file into findings.
+
+        Container output ends with clamscan's exit code. When it is an error
+        code, return ``(findings, failure_metadata)`` so the engine marks the
+        run failed and keeps the findings.
+        """
         text = raw_output_path.read_text(encoding="utf-8", errors="replace")
-        return self.parse_results_text(text)
+        findings = self.parse_results_text(text)
+        # The last one is ours: a scanned file's name could contain a fake.
+        codes = _EXIT_PATTERN.findall(text)
+        if codes and int(codes[-1]) not in _OK_EXIT_CODES:
+            return findings, _exit_failure(int(codes[-1]))
+        return findings
 
     def parse_results_text(self, text: str) -> list[Finding]:
         """Parse ClamAV text output string into findings."""

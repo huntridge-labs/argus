@@ -177,12 +177,14 @@ class TestSupplyChainConfig:
 
     @patch("argus.scanners.supply_chain.shutil.which")
     @patch("argus.scanners.supply_chain.subprocess.run")
-    def test_scan_runs_actionlint_by_default(self, mock_run, mock_which):
+    def test_scan_runs_actionlint_by_default(self, mock_run, mock_which, tmp_path):
         mock_which.side_effect = _which_side_effect({"zizmor", "actionlint"})
         mock_run.return_value = _make_completed_process(stdout=_EMPTY_SARIF)
+        (tmp_path / ".github" / "workflows").mkdir(parents=True)
+        (tmp_path / ".github" / "workflows" / "ci.yml").write_text("on: push\n")
 
         scanner = SupplyChainScanner()
-        scanner.scan("/repo", config={})
+        scanner.scan(str(tmp_path), config={})
 
         # Both zizmor and actionlint should have been invoked
         assert mock_run.call_count == 2

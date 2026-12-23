@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from argus.containers import get_image
-from argus.core.models import Finding, ScanResult, Severity
+from argus.core.models import Finding, PhaseResult, ScanResult, Severity
 from argus.core.scanner_template import workspace_file
 from argus.core.secrets import resolve_secret
 from argus.core.version import parse_tool_version
@@ -29,6 +29,37 @@ def _severity_from_score(score: float) -> Severity:
     if score >= _ZIZMOR_MEDIUM_THRESHOLD:
         return Severity.MEDIUM
     return Severity.LOW
+
+
+def _zizmor_failure(github_dir: Path, meta: dict) -> str | None:
+    """Why a zizmor run failed, or None when it ran normally.
+
+    Exit codes (checked against the pinned zizmor): 0 clean, 1 tool error,
+    2 bad arguments, 3 no inputs found, 10-14 findings (not used with
+    ``--format sarif``, which exits 0). Missing inputs are not a failure.
+    """
+    code = meta["returncode"]
+    if code == 3 or not github_dir.is_dir():
+        return None
+    if code != 0 and not 10 <= code <= 14:
+        return meta.get("error") or f"zizmor exited with code {code}"
+    return meta.get("error")
+
+
+def _actionlint_failure(meta: dict) -> str | None:
+    """Why an actionlint run failed, or None when it ran normally.
+
+    Exit codes: 0 no problems, 1 problems found, 2 bad option, 3 fatal error.
+    """
+    if meta["returncode"] in (0, 1):
+        return None
+    return meta.get("error") or f"actionlint exited with code {meta['returncode']}"
+
+
+def _phase(name: str, failure: str | None) -> PhaseResult:
+    if failure:
+        return PhaseResult(phase=name, status="failed", error=failure[:400])
+    return PhaseResult(phase=name, status="ran")
 
 
 class SupplyChainScanner:
@@ -91,6 +122,7 @@ class SupplyChainScanner:
         config = config or {}
         all_findings: list[Finding] = []
         metadata: dict = {}
+        phases: list[PhaseResult] = []
         run_actionlint = str(config.get("run_actionlint", "true")).lower() != "false"
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -104,6 +136,8 @@ class SupplyChainScanner:
                 )
                 all_findings.extend(zizmor_findings)
                 metadata["zizmor"] = zizmor_meta
+                reason = _zizmor_failure(Path(path) / ".github", zizmor_meta)
+                phases.append(_phase("zizmor", reason))
 
             # Run actionlint if available and enabled
             if run_actionlint and shutil.which("actionlint") is not None:
@@ -113,6 +147,7 @@ class SupplyChainScanner:
                 )
                 all_findings.extend(actionlint_findings)
                 metadata["actionlint"] = actionlint_meta
+                phases.append(_phase("actionlint", _actionlint_failure(actionlint_meta)))
 
             if not metadata:
                 metadata["error"] = (
@@ -123,6 +158,7 @@ class SupplyChainScanner:
             scanner=self.name,
             findings=all_findings,
             metadata=metadata,
+            phase_results=phases or None,
         )
 
     def is_available(self) -> bool:
@@ -263,29 +299,38 @@ class SupplyChainScanner:
     ) -> tuple[list[Finding], dict]:
         """Execute actionlint and return findings plus run metadata."""
         workflows_dir = Path(path) / ".github" / "workflows"
+        # actionlint takes files, not a directory (a directory is a fatal error).
+        # Run it from the repo root so it reports repo-relative paths.
+        workflow_files = sorted(
+            str(f.relative_to(path))
+            for pattern in ("*.yml", "*.yaml") for f in workflows_dir.glob(pattern)
+        )
+        if not workflow_files:
+            return [], {"returncode": 0, "info": "No workflows found"}
         cmd = [
             "actionlint",
             "-format", "{{json .}}",
-            str(workflows_dir),
+            *workflow_files,
         ]
 
         result = subprocess.run(
             cmd,
             capture_output=True,
             text=True,
+            cwd=path,
         )
 
         output_text = result.stdout.strip()
         meta = {"returncode": result.returncode}
 
         if not output_text:
-            meta["info"] = "No findings"
+            if result.returncode in (0, 1):
+                meta["info"] = "No findings"
+            else:
+                meta["error"] = result.stderr.strip() or "No output produced"
             return [], meta
 
-        # actionlint outputs one JSON object per line; wrap as array
-        lines = output_text.splitlines()
-        json_array = "[" + ",".join(lines) + "]"
-        output_file.write_text(json_array)
+        output_file.write_text(output_text)  # ``{{json .}}`` is already an array
 
         findings = self.parse_actionlint_results(output_file)
         return findings, meta
