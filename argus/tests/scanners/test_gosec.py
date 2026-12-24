@@ -1,6 +1,7 @@
 """Tests for argus.scanners.gosec — GosecScanner."""
 
 import json
+import re
 
 from argus.core.models import Severity
 from argus.core.redact import REDACTED_PLACEHOLDER
@@ -95,17 +96,27 @@ class TestGosecScannerMeta:
         assert "-exclude" not in args, "path list must not go to -exclude (rule IDs)"
         # One -exclude-dir per pattern, in order.
         dir_values = [args[i + 1] for i, a in enumerate(args) if a == "-exclude-dir"]
-        assert dir_values == ["node_modules", "\\.git", ".*\\.egg\\-info"]
+        assert len(dir_values) == 3
+        for value in dir_values:
+            re.compile(value)  # gosec compiles each value
+        hit = lambda path: [bool(re.search(v, path)) for v in dir_values]  # noqa: E731
+        assert hit("/workspace/a/node_modules/x") == [True, False, False]
+        assert hit("/workspace/.git") == [False, True, False]
+        assert hit("/workspace/x/pkg.egg-info") == [False, False, True]
 
-    def test_glob_to_regex_translates_wildcards_safely(self):
-        # *.egg-info must become a compilable regex (gosec compiles each
-        # -exclude-dir value); a bare "*" is an invalid regex quantifier.
-        import re as _re
-        from argus.scanners.gosec import _glob_to_regex
+    def test_exclude_dir_matches_whole_components_below_workspace(self):
+        from argus.scanners.gosec import _exclude_dir_regexes
 
-        out = _glob_to_regex("*.egg-info")
-        assert out == ".*\\.egg\\-info"
-        _re.compile(out)  # must not raise
+        [build] = _exclude_dir_regexes("build", "/workspace")
+        assert re.search(build, "/workspace/build")
+        assert re.search(build, "/workspace/x/build/y")
+        for path in ("/workspace/builder", "/workspace/rebuild", "/workspace/.github"):
+            assert not re.search(build, path)
+        # A checkout that sits under a folder named build is not excluded.
+        [build] = _exclude_dir_regexes("build", "/home/me/build/repo")
+        assert not re.search(build, "/home/me/build/repo/src")
+        [dot_git] = _exclude_dir_regexes(".git", "/workspace")
+        assert not re.search(dot_git, "/workspace/.github/workflows")
 
 
 class TestGosecRedaction:
