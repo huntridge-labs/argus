@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [1.17.2](https://github.com/huntridge-labs/argus/compare/1.17.1...1.17.2) (2026-12-24)
+
+### Bug Fixes
+
+* **engine:** keep the scan output temp dir private to the user ([#694](https://github.com/huntridge-labs/argus/issues/694)) ([c532da3](https://github.com/huntridge-labs/argus/commit/c532da3d72164670ce3a97e8ff5e6b9d6296bf9d))
+* **scanners:** mark trivy and grype as failed when they write no report ([#696](https://github.com/huntridge-labs/argus/issues/696)) ([e859a49](https://github.com/huntridge-labs/argus/commit/e859a49e778e7e5b04f83a2d65cd8cbb5b18dd09)), closes [#695](https://github.com/huntridge-labs/argus/issues/695)
+* **scanners:** never report a clean result when a tool failed ([#698](https://github.com/huntridge-labs/argus/issues/698)) ([0049949](https://github.com/huntridge-labs/argus/commit/0049949685d87e8e2bc41458ae5ca12ac0338f28)), closes [#697](https://github.com/huntridge-labs/argus/issues/697)
+
+### Security Tools
+
+* **deps:** Update dependency opengrep to v2.2.0 ([#703](https://github.com/huntridge-labs/argus/issues/703)) ([cbda27c](https://github.com/huntridge-labs/argus/commit/cbda27c1f951066264c90e61975df7a92d2292b1))
+
+### Dependencies
+
+* **deps:** Refresh Python lockfile (uv.lock) ([#706](https://github.com/huntridge-labs/argus/issues/706)) ([a62b5bb](https://github.com/huntridge-labs/argus/commit/a62b5bbd823d7ba446a3f77e90c5c520ea81eff1))
+* **deps:** Update ci-tool-pins ([#700](https://github.com/huntridge-labs/argus/issues/700)) ([6f8a0b6](https://github.com/huntridge-labs/argus/commit/6f8a0b6aafc2de6e0aaf623ccc144e8f0805611e))
+* **deps:** Update cli-scanners to v1.58.0 ([#702](https://github.com/huntridge-labs/argus/issues/702)) ([1d4197f](https://github.com/huntridge-labs/argus/commit/1d4197ff4b62f394340f98c0eed2f1057268a83a))
+* **deps:** update es-toolkit to 1.54.0 in the lockfile ([#708](https://github.com/huntridge-labs/argus/issues/708)) ([9009e7d](https://github.com/huntridge-labs/argus/commit/9009e7d901ed4c882fc48d0f28a6112662fd9991)), closes [#707](https://github.com/huntridge-labs/argus/issues/707)
+* **deps:** Update python-deps ([#705](https://github.com/huntridge-labs/argus/issues/705)) ([0e27969](https://github.com/huntridge-labs/argus/commit/0e279698a04670af324021fa992863c09fd98c08))
+
+
 ## [1.17.1](https://github.com/huntridge-labs/argus/compare/1.17.0...1.17.1) (2026-12-22)
 
 ### Bug Fixes

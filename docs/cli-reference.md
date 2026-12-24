@@ -1,6 +1,6 @@
-# Argus CLI Reference (v1.17.1)
+# Argus CLI Reference (v1.17.2)
 
-> Auto-generated from argparse definitions on 2026-12-22.
+> Auto-generated from argparse definitions on 2026-12-24.
 > Do not edit manually — run `python -m scripts.ci.gen_cli_docs` to regenerate.
 
 Argus Security Scanner — comprehensive security scanning for your codebase
