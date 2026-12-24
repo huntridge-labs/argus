@@ -20,14 +20,26 @@ class PythonLinter:
         config = config or {}
         cmd = self._build_command(path, config)
 
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True)
+        except FileNotFoundError as exc:
+            return ScanResult(
+                scanner=self.name,
+                metadata={
+                    "execution_failed": True,
+                    "execution_failure_reason": f"Tool not found: {exc.filename or 'flake8'}",
+                },
+            )
 
         findings = self._parse_output(result.stdout)
-        return ScanResult(
-            scanner=self.name,
-            findings=findings,
-            metadata={"returncode": result.returncode},
-        )
+        metadata: dict = {"returncode": result.returncode}
+        # flake8 exits 1 when it finds problems, so only a non-zero exit with
+        # nothing parseable on stdout means the tool itself failed.
+        if result.returncode != 0 and not findings:
+            reason = result.stderr.strip() or f"flake8 exited with code {result.returncode}"
+            metadata["execution_failed"] = True
+            metadata["execution_failure_reason"] = reason[:400]
+        return ScanResult(scanner=self.name, findings=findings, metadata=metadata)
 
     def is_available(self) -> bool:
         """Check if flake8 is installed."""

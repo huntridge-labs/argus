@@ -286,6 +286,12 @@ class TestMyScanner:
         assert self.scanner.install_command() is not None
 ```
 
+### A failed tool must never look clean
+
+If the tool crashes, times out or can't be found, the result has to say so: set `metadata["execution_failed"] = True` with an `execution_failure_reason` (or `parse_failed`, or a failed `PhaseResult` for multi-tool scanners), or raise. `run_subprocess_scan` and the linter template already do this. For a custom `scan()`, check the exit code and keep the tool's real "found something" exit codes (such as 1) out of the failure path.
+
+`argus/tests/core/test_tool_failure_contract.py` runs every registered scanner and linter with a crashing tool and fails if one reports a clean result, so a new scanner is covered once it is in the registry. If the scanner never calls a tool, or needs particular files or config to reach it, adjust `NO_TOOL`, `CONFIGS` or `FILES` in that test.
+
 ### Step 6 (Optional): Create Composite Action Wrapper
 
 If GitHub Actions users need a workflow-level integration, create a composite action wrapper. See [Adding a Composite Action](#adding-a-composite-action-github-actions) below.
