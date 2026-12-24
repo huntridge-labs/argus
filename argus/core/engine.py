@@ -1187,26 +1187,21 @@ class ArgusEngine:
 
         abs_path = str(Path(path).resolve())
 
-        with tempfile.TemporaryDirectory() as output_dir:
-            # Make the host-side temp dir world-writable BEFORE the
-            # container starts. Python's TemporaryDirectory creates
-            # dirs with mode 0o700 (owner-only). When a scanner image
-            # runs as a non-root user (e.g., bandit / opengrep / our
-            # custom images all use ``USER argus`` uid 1000) and the
-            # invoking host user has a different uid (commonly 501 on
-            # macOS), the container's process can't write
-            # ``/output/results.json`` and we get the silent "produced
-            # no output files" failure mode.
+        with tempfile.TemporaryDirectory() as private_dir:
+            # Scanner images often run as a non-root user (``USER argus``,
+            # uid 1000) whose uid differs from the host user's, so the dir
+            # mounted at ``/output`` must be writable by any uid. Without
+            # that, the scanner can't write ``/output/results.json`` and we
+            # get the silent "produced no output files" failure mode.
             #
-            # Mode 0o777 is safe here:
-            #  - dir lives under ``tempfile.gettempdir()`` (host-only,
-            #    not network-shared)
-            #  - random name from ``mkdtemp`` (collision-resistant)
-            #  - removed at the end of this with-block
-            #  - holds only one scan's transient output (no secrets;
-            #    findings travel through ``parse_results`` and end up
-            #    in the user-specified output_dir, never here).
-            #
+            # Only the inner dir is opened up. ``TemporaryDirectory``
+            # creates its dir with mode 0o700, so other users on the host
+            # can't pass through it to read or change the scan output. The
+            # container isn't affected: it sees the inner dir as a mount
+            # root and never walks the host path.
+            output_dir = os.path.join(private_dir, "output")
+            os.mkdir(output_dir)
+
             # Skip on Windows: NTFS doesn't honor POSIX bits, ``os.chmod``
             # only flips the read-only attribute, and Docker Desktop on
             # Windows handles uid mapping for bind mounts differently
@@ -1214,7 +1209,7 @@ class ArgusEngine:
             # this guard exists for). Calling ``chmod 0o777`` there is
             # at best a no-op and at worst confusing in stack traces.
             if platform.system() != "Windows":
-                os.chmod(output_dir, 0o777)  # nosec B103 — see comment above
+                os.chmod(output_dir, 0o777)  # nosec B103 — parent dir is 0o700
 
             docker_cmd = [
                 self._runtime, "run", "--rm",

@@ -1366,6 +1366,35 @@ class TestRunInContainer:
         # uid can write to /output regardless of its image's USER.
         assert captured_mode["mode"] == 0o777
 
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+    def test_container_output_dir_parent_is_owner_only(self, monkeypatch):
+        """The mounted dir is 0o777 so any container uid can write to it.
+        Its parent must stay 0o700, so other users on the host can't
+        reach it to read or change scan results."""
+        engine = self._make_engine()
+        scanner = self._make_scanner()
+
+        monkeypatch.setattr(engine, "_pull_image", lambda img: True)
+        monkeypatch.setattr(engine, "_get_image_digest", lambda img: "sha256:abc")
+
+        captured = {}
+
+        def mock_run(cmd, **_kwargs):
+            mount = next(arg for arg in cmd if str(arg).endswith(":/output"))
+            host_dir = Path(mount.removesuffix(":/output"))
+            captured["dir"] = host_dir
+            captured["parent_mode"] = host_dir.parent.stat().st_mode & 0o777
+            (host_dir / "results.json").write_text("{}")
+            return subprocess.CompletedProcess(
+                args=cmd, returncode=0, stdout="", stderr="",
+            )
+
+        monkeypatch.setattr(subprocess, "run", mock_run)
+        engine._run_in_container(scanner, "/src", {})
+
+        assert captured["parent_mode"] == 0o700
+        assert not captured["dir"].parent.exists(), "temp dir was not cleaned up"
+
     def test_docker_subprocess_uses_utf8_encoding(self, monkeypatch):
         """Bug 2 regression: docker container output is always UTF-8.
         Without explicit ``encoding='utf-8'`` on the subprocess call,
