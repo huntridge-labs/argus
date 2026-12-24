@@ -1,6 +1,7 @@
 """Tests for argus.scanners.gitleaks — GitleaksScanner."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -143,3 +144,94 @@ class TestGitleaksRedaction:
         assert first.metadata["commit"] == "abc123def456"
         assert first.metadata["rule_id"] == "github-pat"
         assert first.metadata["fingerprint"]    # non-empty
+
+
+class TestGitleaksGitHistory:
+    """Without a repository, ``gitleaks detect`` exits 0 with an empty report."""
+
+    @staticmethod
+    def _args(workspace, host=None):
+        from argus.core.scanner_template import ScanPaths
+
+        paths = ScanPaths(workspace=workspace, output="/o/r.json", host_workspace=host or "")
+        return GitleaksScanner().build_args(paths, {})
+
+    @staticmethod
+    def _git(returncode=0, stdout="true\n"):
+        import subprocess
+        from unittest.mock import patch
+
+        return patch(
+            "argus.scanners.gitleaks.subprocess.run",
+            return_value=subprocess.CompletedProcess([], returncode, stdout, ""),
+        )
+
+    def test_work_tree_scans_history(self):
+        with self._git():
+            assert "--no-git" not in self._args("/repo", "/repo")
+
+    def test_not_a_repository_scans_files(self):
+        with self._git(128, ""):
+            assert "--no-git" in self._args("/plain", "/plain")
+
+    def test_git_missing_or_refusing_scans_files(self):
+        from unittest.mock import patch
+
+        with patch("argus.scanners.gitleaks.subprocess.run", side_effect=FileNotFoundError):
+            assert "--no-git" in self._args("/repo", "/repo")
+        with self._git(128, ""):  # e.g. "dubious ownership"
+            assert "--no-git" in self._args("/repo", "/repo")
+
+    def test_inside_the_git_dir_is_not_a_work_tree(self):
+        with self._git(0, "false\n"):
+            assert "--no-git" in self._args("/repo/.git", "/repo/.git")
+
+    def test_real_checkout_and_subfolder_scan_history(self):
+        import shutil
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[3]
+        if not shutil.which("git") or not (root / ".git").exists():
+            pytest.skip("not running from a git checkout")
+        assert "--no-git" not in self._args(str(root), str(root))
+        assert "--no-git" not in self._args(str(root / "argus"), str(root / "argus"))
+
+    def test_real_plain_folder_scans_files(self, tmp_path):
+        assert "--no-git" in self._args(str(tmp_path), str(tmp_path))
+
+    def test_container_needs_the_repo_at_the_mounted_root(self, tmp_path):
+        # Only the scan root is mounted, so a parent repo is invisible.
+        assert "--no-git" in self._args("/workspace", str(tmp_path))
+        (tmp_path / ".git").mkdir()
+        assert "--no-git" not in self._args("/workspace", str(tmp_path))
+
+    def test_container_git_file_points_outside_the_mount(self, tmp_path):
+        (tmp_path / ".git").write_text("gitdir: ../elsewhere\n")
+        assert "--no-git" in self._args("/workspace", str(tmp_path))
+
+    def test_git_error_on_stderr_marks_the_scan_failed(self):
+        err = "1:28AM ERR [git] error: bad object refs/heads/main\n1:28AM INF 0 commits scanned.\n"
+        reason = GitleaksScanner().stderr_failure(err)
+
+        assert reason and "bad object refs/heads/main" in reason
+        assert GitleaksScanner().stderr_failure("INF no leaks found\nWRN leaks found: 1\n") is None
+
+    def test_exit_zero_with_git_error_and_empty_report_is_failed(self, tmp_path):
+        import subprocess
+        from unittest.mock import patch
+        from argus.core.scanner_template import run_subprocess_scan
+
+        def fake_run(cmd, **kwargs):
+            Path(cmd[cmd.index("--report-path") + 1]).write_text("[]")
+            return subprocess.CompletedProcess(
+                cmd, 0, "", "ERR [git] fatal: not a git repository\n",
+            )
+
+        with (
+            patch("argus.scanners.gitleaks._in_git_work_tree", return_value=True),
+            patch("subprocess.run", side_effect=fake_run),
+        ):
+            result = run_subprocess_scan(GitleaksScanner(), str(tmp_path))
+
+        assert result.metadata["execution_failed"] is True
+        assert "not a git repository" in result.metadata["execution_failure_reason"]

@@ -2695,6 +2695,7 @@ def _merge_sbom_summaries(per_file_summaries, severity_threshold, scanner_thresh
 
     by_scanner: dict[str, list] = {}
     metadata_by_scanner: dict[str, dict] = {}
+    phases_by_scanner: dict[str, list] = {}
     for info, summary in per_file_summaries:
         source = str(info.path)
         for result in summary.results:
@@ -2705,11 +2706,21 @@ def _merge_sbom_summaries(per_file_summaries, severity_threshold, scanner_thresh
             for f in result.findings:
                 f.metadata.setdefault("sbom_source", source)
             by_scanner.setdefault(result.scanner, []).extend(result.findings)
+            phases_by_scanner.setdefault(result.scanner, []).extend(
+                result.phase_results or [],
+            )
             # Preserve the first metadata dict we see per scanner for
             # the execution/tool-version bookkeeping the audit trail
             # relies on; append the new SBOM source to a list.
             meta = metadata_by_scanner.setdefault(result.scanner, dict(result.metadata))
             meta.setdefault("sbom_sources", []).append(source)
+            # A failure on any SBOM marks the merged result.
+            for key in (
+                "execution_failed", "execution_failure_reason",
+                "parse_failed", "parse_failure_reason",
+            ):
+                if result.metadata.get(key):
+                    meta.setdefault(key, result.metadata[key])
             # An incomplete result on any SBOM makes the merged result
             # incomplete, with each SBOM's reason kept (#492).
             if result.incomplete:
@@ -2723,6 +2734,7 @@ def _merge_sbom_summaries(per_file_summaries, severity_threshold, scanner_thresh
             scanner=name,
             findings=findings,
             metadata=metadata_by_scanner.get(name, {}),
+            phase_results=phases_by_scanner.get(name) or None,
         )
         for name, findings in by_scanner.items()
     ]

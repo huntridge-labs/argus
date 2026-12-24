@@ -220,7 +220,19 @@ def _failure_result(
     }
     if duration_ms is not None:
         metadata["duration_ms"] = duration_ms
+    _redact_failure_text(metadata)
     return ScanResult(scanner=scanner_name, metadata=metadata)
+
+
+def _redact_failure_text(metadata: dict) -> None:
+    """Failure reasons quote tool stderr, which can hold a credential."""
+    from argus.core.redact import redact_high_risk_patterns
+
+    for key, value in metadata.items():
+        if isinstance(value, dict):  # per-tool blocks, such as metadata["zizmor"]
+            _redact_failure_text(value)
+        elif isinstance(value, str) and ("error" in key or "reason" in key):
+            metadata[key] = redact_high_risk_patterns(value)
 
 
 def _mark_error_as_failed(result: ScanResult) -> ScanResult:
@@ -556,6 +568,7 @@ class ArgusEngine:
             scanner, scan_path, config_dict, timeout,
         )
         result = _mark_error_as_failed(result)
+        _redact_failure_text(result.metadata)
 
         # Record tool version in metadata for audit trail
         if result.metadata.get("execution") == "container":
@@ -599,13 +612,7 @@ class ArgusEngine:
                     excluded_count,
                     scanner.name,
                 )
-                result = ScanResult(
-                    scanner=result.scanner,
-                    findings=filtered_findings,
-                    raw_report=result.raw_report,
-                    sarif_report=result.sarif_report,
-                    metadata=result.metadata,
-                )
+                result = replace(result, findings=filtered_findings)
 
         return result
 
@@ -1321,6 +1328,7 @@ class ArgusEngine:
                 paths = ScanPaths(
                     workspace="/workspace",
                     output="/output/results.json",
+                    host_workspace=abs_path,
                 )
                 container_args = scanner.build_args(paths, config or {})
                 # ENTRYPOINT-based images supply the binary; drop argv[0].
@@ -1535,6 +1543,12 @@ class ArgusEngine:
                         len(findings),
                         result_files[0].name,
                     )
+
+            from .scanner_template import _stderr_failure
+            reason = _stderr_failure(scanner, proc.stderr)
+            if reason:
+                metadata_extra["execution_failed"] = True
+                metadata_extra["execution_failure_reason"] = reason[:400]
 
             return ScanResult(
                 scanner=scanner.name,
