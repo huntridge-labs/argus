@@ -132,16 +132,20 @@ class PhaseResult:
     findings: list[Finding] = field(default_factory=list)
     error: Optional[str] = None
 
-    def to_dict(self) -> dict:
-        from argus.core.redact import redact_high_risk_patterns
+    def __post_init__(self) -> None:
+        # Tool stderr: clean it once here so every reporter gets the safe text.
+        # Redact before the cap, or a cut token would slip through.
+        if self.error:
+            from argus.core.redact import redact_high_risk_patterns
 
-        # Tool stderr. Redact before the cap, or a cut token would slip through.
-        error = redact_high_risk_patterns(self.error)[:400] if self.error else self.error
+            self.error = redact_high_risk_patterns(self.error)[:400]
+
+    def to_dict(self) -> dict:
         return {
             "phase": self.phase,
             "status": self.status,
             "findings": [f.to_dict() for f in self.findings],
-            "error": error,
+            "error": self.error,
         }
 
 

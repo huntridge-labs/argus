@@ -427,11 +427,31 @@ def test_junit_reports_partial_and_parse_failures_as_errors():
     assert suites["unparsable"].get("errors") == "1"
 
 
+TOKEN = "ghp_" + "a1B2" * 9
+
+
 def test_phase_error_is_redacted_before_it_is_cut():
     from argus.core.models import PhaseResult
 
-    token = "ghp_" + "a1B2" * 9
-    error = PhaseResult("p", "failed", error="x" * 380 + " " + token).to_dict()["error"]
+    error = PhaseResult("p", "failed", error="x" * 380 + " " + TOKEN).error
 
     assert len(error) <= 400
     assert "ghp_" not in error
+
+
+@pytest.mark.parametrize("name", ["trivy-iac", "supply-chain", "clamav", "zap"])
+def test_a_credential_in_tool_stderr_reaches_no_report(name, tmp_path):
+    from argus.core.models import ScanSummary
+    from argus.reporters.junit import JUnitReporter
+
+    outcome, _ = _run(name, tmp_path, lambda cmd: subprocess.CompletedProcess(
+        cmd, 2, stdout="", stderr=f"fatal: bad url https://{TOKEN}@host",
+    ))
+    summary = ScanSummary(results=[outcome])
+
+    assert _is_failed(outcome)
+    assert TOKEN not in str(summary.to_dict())
+    out = tmp_path / "out"
+    out.mkdir()
+    JUnitReporter().report(summary, str(out))
+    assert all(TOKEN not in p.read_text() for p in out.rglob("*") if p.is_file())

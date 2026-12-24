@@ -220,7 +220,19 @@ def _failure_result(
     }
     if duration_ms is not None:
         metadata["duration_ms"] = duration_ms
+    _redact_failure_text(metadata)
     return ScanResult(scanner=scanner_name, metadata=metadata)
+
+
+def _redact_failure_text(metadata: dict) -> None:
+    """Failure reasons quote tool stderr, which can hold a credential."""
+    from argus.core.redact import redact_high_risk_patterns
+
+    for key, value in metadata.items():
+        if isinstance(value, dict):  # per-tool blocks, such as metadata["zizmor"]
+            _redact_failure_text(value)
+        elif isinstance(value, str) and ("error" in key or "reason" in key):
+            metadata[key] = redact_high_risk_patterns(value)
 
 
 def _mark_error_as_failed(result: ScanResult) -> ScanResult:
@@ -556,6 +568,7 @@ class ArgusEngine:
             scanner, scan_path, config_dict, timeout,
         )
         result = _mark_error_as_failed(result)
+        _redact_failure_text(result.metadata)
 
         # Record tool version in metadata for audit trail
         if result.metadata.get("execution") == "container":
