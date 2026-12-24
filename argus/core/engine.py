@@ -531,8 +531,16 @@ class ArgusEngine:
                     name, len(extra), ", ".join(extra[:10]),
                 )
 
-            if combined_patterns:
-                config_dict["exclude"] = ",".join(combined_patterns)
+            # Tools get only plain patterns. With any "!" re-include in
+            # play they get none: their own matching could hide it. The
+            # post-scan filter applies the full set either way.
+            tool_patterns = [p for p in combined_patterns if not p.startswith("!")]
+            if len(tool_patterns) != len(combined_patterns):
+                tool_patterns = []
+            if tool_patterns:
+                config_dict["exclude"] = ",".join(tool_patterns)
+            elif "exclude" in config_dict:
+                config_dict["exclude"] = ""
 
             jobs.append((scanner, scan_path, config_dict, combined_patterns))
 
@@ -590,15 +598,23 @@ class ArgusEngine:
         # Skip exclusion filter in SBOM mode — findings reference SBOM path, not source
         if exclusion_patterns and result.findings and not config_dict.get("sbom_path"):
             from .exclusions import filter_findings
+            by_pattern: dict[str, int] = {}
             filtered_findings, excluded_count = filter_findings(
                 result.findings, exclusion_patterns,
+                getattr(self, "_run_root", "."), by_pattern,
             )
             if excluded_count:
                 logger.info(
-                    "Filtered %d finding(s) from excluded paths for '%s'",
+                    "Filtered %d finding(s) from excluded paths for '%s' (%s)",
                     excluded_count,
                     scanner.name,
+                    ", ".join(f"{p}: {n}" for p, n in by_pattern.items()),
                 )
+                # Pattern names and counts only, for argus-results.json.
+                result.metadata["excluded"] = {
+                    "count": excluded_count,
+                    "patterns": by_pattern,
+                }
                 result = ScanResult(
                     scanner=result.scanner,
                     findings=filtered_findings,

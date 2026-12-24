@@ -182,7 +182,7 @@ class TestBanditBuildArgs:
         cmd = scanner.build_args(paths, {"exclude": "tests/"})
 
         assert "--exclude" in cmd
-        assert "tests/" in cmd
+        assert "src/tests/*" in cmd[cmd.index("--exclude") + 1].split(",")
 
 
 class TestBanditScan:

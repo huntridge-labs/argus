@@ -200,8 +200,7 @@ class TestDoublestarGlob:
         assert is_excluded("a/b.py", ["a/?.py"])
         assert not is_excluded("a/bc.py", ["a/?.py"])
 
-    def test_builtin_substring_still_matches(self):
-        # Plain tokens like "node_modules" keep their substring semantics
+    def test_builtin_matches_nested_component(self):
         assert is_excluded(
             "proj/node_modules/pkg/index.js", ["node_modules"]
         )
@@ -237,13 +236,10 @@ class TestParseIgnoreFile:
         patterns = _parse_ignore_file(f)
         assert len(patterns) == 2
 
-    def test_skips_negation_patterns(self, tmp_path):
+    def test_keeps_negation_patterns(self, tmp_path):
         f = tmp_path / ".gitignore"
         f.write_text("*.log\n!important.log\ndist\n")
-        patterns = _parse_ignore_file(f)
-        assert "*.log" in patterns
-        assert "dist" in patterns
-        assert len(patterns) == 2  # negation skipped
+        assert _parse_ignore_file(f) == ["*.log", "!important.log", "dist"]
 
     def test_strips_trailing_slash(self, tmp_path):
         f = tmp_path / ".gitignore"
@@ -267,7 +263,7 @@ class TestParseIgnoreFile:
 class TestIsExcluded:
     """Tests for is_excluded() pattern matching."""
 
-    def test_substring_match(self):
+    def test_component_match(self):
         assert is_excluded("tests/test_main.py", ["tests"])
         assert is_excluded("src/vendor/lib.py", ["vendor"])
 
@@ -362,3 +358,147 @@ class TestFilterFindings:
         kept, excluded = filter_findings(findings, ["*.pyc"])
         assert excluded == 2
         assert len(kept) == 1
+
+
+# (path, pattern, excluded). Every pattern rule, in both directions.
+_MATCH_TABLE = [
+    # No slash: one whole component, any depth.
+    ("node_modules/a/b.js", "node_modules", True),
+    ("pkg/node_modules/a.js", "node_modules", True),
+    (".github/workflows/ci.yml", ".git", False),
+    (".gitlab-ci.yml", ".git", False),
+    (".git/config", ".git", True),
+    ("src/builder.py", "build", False),
+    ("infra/rebuild.tf", "build", False),
+    ("build/out.py", "build", True),
+    ("src/build/out.py", "build", True),
+    ("app/distribution.py", "dist", False),
+    ("coverage_calc.py", "coverage", False),
+    ("a/coverage/x.py", "coverage", True),
+    ("src/Build/x.py", "build", False),  # case-sensitive everywhere
+    ("src/app.test.py", "*.test.py", True),
+    ("src/app.test.pyc", "*.test.py", False),
+    ("src/foo.egg-info/PKG-INFO", "*.egg-info", True),
+    ("src/mybuild/x.py", "*build*", True),  # substring needs explicit stars
+    ("src/builder.py", "*build*", True),
+    # Wildcards only span one component.
+    ("src/a/b.py", "src/*.py", False),
+    ("src/b.py", "src/*.py", True),
+    # With a slash: consecutive components, any depth, below a match too.
+    ("src/vendor/lib.py", "src/vendor", True),
+    ("a/src/vendor/lib.py", "src/vendor", True),
+    ("src/vendors/lib.py", "src/vendor", False),
+    ("src/vendor", "src/vendor", True),
+    ("tests/fixtures/a.json", "tests/fixtures/", True),
+    ("src/tests/a.py", "src/tests/*.py", True),
+    ("src/tests/deep/a.py", "src/tests/*.py", False),
+    ("src/foo/tests/bar.py", "**/tests/**", True),
+    ("src/contests/run.py", "**/tests/**", False),
+    ("a/b/c.py", "a/**/c.py", True),
+    ("a/c.py", "a/**/c.py", True),
+    # Trailing slash: directories only.
+    ("src/build/x.py", "build/", True),
+    ("src/build", "build/", False),
+    # Leading slash: anchored to the scan root.
+    ("build/x.py", "/build", True),
+    ("src/build/x.py", "/build", False),
+    ("src/vendor/x.py", "/src/vendor", True),
+    ("a/src/vendor/x.py", "/src/vendor", False),
+    ("./build/x.py", "build", True),
+    # Never excluded by an empty or slash-only pattern.
+    ("a.py", "", False),
+    ("a.py", "/", False),
+]
+
+
+@pytest.mark.parametrize("path,pattern,expected", _MATCH_TABLE)
+def test_pattern_table(path, pattern, expected):
+    assert is_excluded(path, [pattern]) is expected
+
+
+@pytest.mark.parametrize("location,expected", [
+    ("src/app.test.py:12", True),
+    ("src/app.test.py:12:5", True),
+    ("src/app.test.py:12-15", True),
+    ("src/app.py:12", False),
+    ("C:\\repo\\src\\app.test.py:7", True),
+    ("C:\\repo\\src\\app.py:7", False),
+])
+def test_line_suffix_is_ignored(location, expected):
+    assert is_excluded(location, ["*.test.py"]) is expected
+
+
+def test_urls_are_never_excluded():
+    assert not is_excluded("https://build.example.com/dist/app", ["build", "dist"])
+
+
+class TestRelativeToRoot:
+    """Only the part of a path below the scan root is matched."""
+
+    def test_root_under_a_build_folder_is_not_excluded(self, tmp_path):
+        root = tmp_path / "build" / "repo"
+        root.mkdir(parents=True)
+        absolute = f"{root}/app.py:3"
+        assert not is_excluded(absolute, ["build", "repo"], str(root))
+        # Without a root the whole path is matched as given.
+        assert is_excluded(absolute, ["build"])
+
+    def test_folders_inside_the_root_still_match(self, tmp_path):
+        root = tmp_path / "build" / "repo"
+        root.mkdir(parents=True)
+        assert is_excluded(f"{root}/dist/a.py", ["dist"], str(root))
+        assert is_excluded(f"{root}/src/vendor/a.py", ["/src/vendor"], str(root))
+        assert not is_excluded(f"{root}/x/src/vendor/a.py", ["/src/vendor"], str(root))
+
+    def test_relative_root_resolves_against_cwd(self, tmp_path, monkeypatch):
+        (tmp_path / "build").mkdir()
+        monkeypatch.chdir(tmp_path / "build")
+        absolute = f"{Path.cwd()}/app.py"
+        assert not is_excluded(absolute, ["build"], ".")
+
+    def test_path_outside_root_is_matched_as_given(self, tmp_path):
+        root = tmp_path / "repo"
+        root.mkdir()
+        assert is_excluded("/opt/build/a.py", ["build"], str(root))
+
+    def test_container_mount_is_the_root(self, tmp_path):
+        assert not is_excluded("/workspace/src/builder.py", ["build"], str(tmp_path))
+        assert is_excluded("/workspace/build/a.py", ["build"], str(tmp_path))
+
+    def test_windows_root_ignores_drive_letter_case(self):
+        assert not is_excluded("c:/work/build/repo/a.py", ["build"], "C:\\work\\build\\repo")
+        assert is_excluded("c:/work/build/repo/dist/a.py", ["dist"], "C:\\work\\build\\repo")
+
+
+class TestNegation:
+    def test_later_reinclude_wins(self):
+        patterns = ["build", "!build/keep.py"]
+        assert is_excluded("build/gen.py", patterns)
+        assert not is_excluded("build/keep.py", patterns)
+
+    def test_later_pattern_excludes_again(self):
+        assert is_excluded("a/x.log", ["*.log", "!a/x.log", "a"])
+
+    def test_negation_only_never_excludes(self):
+        assert not is_excluded("a/x.py", ["!a"])
+
+    def test_ignore_file_negation_reaches_filter(self, tmp_path):
+        (tmp_path / ".gitignore").write_text("*.log\n!important.log\n")
+        patterns = build_exclusion_set(scan_path=str(tmp_path))
+        assert is_excluded("logs/a.log", patterns)
+        assert not is_excluded("logs/important.log", patterns)
+
+
+class TestFilterSummary:
+    def test_counts_by_pattern(self):
+        findings = [
+            Finding(id=str(i), severity=Severity.LOW, title="t", location=loc)
+            for i, loc in enumerate([
+                "build/a.py:1", "build/b.py", "dist/c.py", "src/builder.py",
+            ])
+        ]
+        counts: dict = {}
+        kept, excluded = filter_findings(findings, ["build", "dist"], None, counts)
+        assert excluded == 3
+        assert counts == {"build": 2, "dist": 1}
+        assert [f.location for f in kept] == ["src/builder.py"]

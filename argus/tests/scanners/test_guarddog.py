@@ -463,8 +463,9 @@ def test_gemfile_lock_line_is_the_spec_not_a_sub_dependency(tmp_path, monkeypatc
 
 
 def test_early_exclude_star_does_not_cross_directories(tmp_path, monkeypatch):
-    # The engine keeps docs/site/package.json for "docs/*", so the runner
-    # must scan it too; only docs/package.json is excluded.
+    # The runner skips less than the engine filter does (the filter also
+    # drops docs/site, a directory below "docs/*"), which is the safe way
+    # round: only docs/package.json is skipped before scanning.
     for rel in ("docs/package.json", "docs/site/package.json"):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text("{}\n")
@@ -474,4 +475,4 @@ def test_early_exclude_star_does_not_cross_directories(tmp_path, monkeypatch):
 
     from argus.core.exclusions import is_excluded
     assert is_excluded("docs/package.json", ["docs/*"])
-    assert not is_excluded("docs/site/package.json", ["docs/*"])
+    assert is_excluded("docs/site/package.json", ["docs/*"])
