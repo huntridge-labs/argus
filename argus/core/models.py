@@ -133,11 +133,15 @@ class PhaseResult:
     error: Optional[str] = None
 
     def to_dict(self) -> dict:
+        from argus.core.redact import redact_high_risk_patterns
+
+        # Tool stderr. Redact before the cap, or a cut token would slip through.
+        error = redact_high_risk_patterns(self.error)[:400] if self.error else self.error
         return {
             "phase": self.phase,
             "status": self.status,
             "findings": [f.to_dict() for f in self.findings],
-            "error": self.error,
+            "error": error,
         }
 
 
@@ -471,6 +475,21 @@ class ScanSummary:
         return [r.scanner for r in self.results if r.incomplete]
 
     @property
+    def failed_scanners(self) -> list[str]:
+        """Scanners that did not run cleanly: failed to run, produced
+        unparsable output, or had a failed phase. Their findings, if any,
+        are not the whole picture. Separate from ``incomplete_scanners``,
+        which is the SBOM coverage check."""
+        return [
+            r.scanner for r in self.results
+            if r.metadata.get("execution_failed")
+            or r.metadata.get("parse_failed")
+            or r.metadata.get("scanner_errors")  # `argus scan container` rows
+            or r.metadata.get("scan_error")
+            or r.partial_failure
+        ]
+
+    @property
     def complete(self) -> bool:
         return not self.incomplete_scanners
 
@@ -500,6 +519,7 @@ class ScanSummary:
             "passed": self.passed,
             "complete": self.complete,
             "incomplete_scanners": self.incomplete_scanners,
+            "failed_scanners": self.failed_scanners,
         }
         if self.scanner_thresholds:
             out["scanner_severity_thresholds"] = {

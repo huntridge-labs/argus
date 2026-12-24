@@ -277,6 +277,7 @@ class TestGitleaksScan:
 
     def test_successful_scan(self, monkeypatch):
         scanner = GitleaksScanner()
+        monkeypatch.setattr("argus.scanners.gitleaks._in_git_work_tree", lambda p: True)
 
         def fake_run(cmd, **kwargs):
             output_idx = cmd.index("--report-path") + 1

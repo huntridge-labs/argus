@@ -104,8 +104,13 @@ class JUnitReporter:
         # found a bug." ``execution_failed`` is the canonical flag
         # the engine sets on ScanResult.metadata.
         execution_failed = bool(result.metadata.get("execution_failed"))
+        parse_failed = bool(result.metadata.get("parse_failed"))
+        failed_phases = result.failed_phases
 
-        if not result.findings and not execution_failed and not result.incomplete:
+        if (
+            not result.findings and not execution_failed and not result.incomplete
+            and not parse_failed and not failed_phases
+        ):
             # Clean scanner — emit a passing testcase so the suite
             # isn't empty.
             ET.SubElement(
@@ -158,6 +163,29 @@ class JUnitReporter:
                 ),
             )
             err.text = str(result.metadata.get("error", "scanner execution failed"))
+            tests += 1
+            errors += 1
+
+        # Parse failures and failed phases are errors too, never "clean".
+        failure_reasons = []
+        if parse_failed:
+            failure_reasons.append((
+                "parse", "parse_failed",
+                str(result.metadata.get("parse_failure_reason", "output could not be parsed")),
+            ))
+        for phase in failed_phases:
+            failure_reasons.append((
+                phase.phase, "phase_failed", phase.error or "phase failed",
+            ))
+        for label, kind, reason in failure_reasons:
+            case = ET.SubElement(
+                suite,
+                "testcase",
+                classname=result.scanner,
+                name=f"{result.scanner}: {label}",
+            )
+            err = ET.SubElement(case, "error", type=kind, message=reason)
+            err.text = reason
             tests += 1
             errors += 1
 

@@ -6,7 +6,9 @@ The result must be failed, parse-failed, partially failed or incomplete,
 or the scan must raise. New scanners are covered automatically.
 """
 
+import json
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -271,3 +273,165 @@ def test_engine_marks_top_level_error_and_leaves_failed_results_alone():
     )
     assert "execution_failed" not in _mark_error_as_failed(partial).metadata
     assert "execution_failed" not in _mark_error_as_failed(ScanResult("s")).metadata
+
+
+# A partial failure survives every step between the scanner and the results file.
+
+def _zizmor_crashes_actionlint_finds(cmd):
+    if cmd[0] == "zizmor":
+        return subprocess.CompletedProcess(cmd, 2, "", "zizmor crashed")
+    return subprocess.CompletedProcess(cmd, 1, ACTIONLINT_FINDING, "")
+
+
+def test_partial_failure_survives_exclusions_and_is_written_to_results_json(tmp_path):
+    from argus.core.models import ScanSummary
+    from argus.reporters.json_report import JsonReporter
+
+    scanner = SCANNER_REGISTRY["supply-chain"]()
+    with (
+        patch("shutil.which", side_effect=lambda tool, *a, **k: f"/usr/bin/{tool}"),
+        patch(
+            "subprocess.run",
+            side_effect=lambda cmd, *a, **k: _zizmor_crashes_actionlint_finds(cmd),
+        ),
+    ):
+        # The exclusion removes the only finding, so the engine rebuilds the result.
+        result = _engine()._run_one_scanner(
+            scanner, _workspace(tmp_path), {}, [".github/workflows/*"], None,
+        )
+
+    assert result.findings == []
+    assert result.partial_failure
+
+    out = tmp_path / "out"
+    data = json.loads(JsonReporter().report(ScanSummary(results=[result]), out).read_text())
+
+    assert data["failed_scanners"] == ["supply-chain"]
+    assert data["complete"] is True  # `complete` stays the SBOM coverage check
+    entry = data["results"][0]
+    assert entry["partial_failure"] is True
+    failed = [p for p in entry["phase_results"] if p["status"] == "failed"]
+    assert [(p["phase"], p["error"]) for p in failed] == [("zizmor", "zizmor crashed")]
+
+
+def test_results_json_lists_each_kind_of_failed_scanner_once():
+    from argus.core.models import PhaseResult, ScanResult, ScanSummary
+
+    summary = ScanSummary(results=[
+        ScanResult("clean"),
+        ScanResult("ran-not", metadata={"execution_failed": True}),
+        ScanResult("unparsable", metadata={"parse_failed": True}),
+        ScanResult("partial", phase_results=[PhaseResult("p", "failed", error="e")]),
+        ScanResult("skipped-phase", phase_results=[PhaseResult("p", "skipped")]),
+        ScanResult("sbom-gap", metadata={"incomplete": True}),
+    ])
+
+    data = summary.to_dict()
+
+    assert data["failed_scanners"] == ["ran-not", "unparsable", "partial"]
+    assert data["incomplete_scanners"] == ["sbom-gap"]
+
+
+def test_phase_error_in_results_json_is_capped_and_redacted():
+    from argus.core.models import PhaseResult
+
+    token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+    error = PhaseResult("p", "failed", error=f"{token} " + "x" * 600).to_dict()["error"]
+
+    assert token not in error
+    assert len(error) <= 400
+
+
+def test_every_scan_result_field_survives_the_engine_rewrites():
+    """A field added to ScanResult later must not be dropped by a rewrite."""
+    import dataclasses
+    from argus.core.engine import _drop_skipped_rules, _rebase_locations
+    from argus.core.models import Finding, PhaseResult, ScanResult, Severity
+    from argus.reporters.scope_views import _scope_summary
+    from argus.core.models import ScanSummary
+
+    def finding(loc):
+        return Finding(id="R1", severity=Severity.HIGH, title="t", description="d",
+                       location=loc, scanner="s")
+
+    original = ScanResult(
+        scanner="s",
+        findings=[finding("a.py:1"), finding("excluded/b.py:2")],
+        raw_report=Path("raw.json"),
+        sarif_report=Path("out.sarif"),
+        metadata={"k": "v"},
+        phase_results=[PhaseResult("p", "failed", error="boom")],
+    )
+    # Fail here when a field is added without a value in `original`.
+    for f in dataclasses.fields(ScanResult):
+        assert getattr(original, f.name) not in (None, [], {}), f.name
+
+    scanner = SimpleNamespace(name="s", rule_ids=None)
+    rewrites = {
+        "exclusion filter": _engine_rewrite_with_exclusions(original),
+        "skip_check": _drop_skipped_rules(scanner, original, {"skip_check": "R1"}),
+        "rebase": _rebase_locations(original, "sub", "."),
+        "scope view": _scope_summary(ScanSummary(results=[original]), "security").results[0],
+    }
+    for label, result in rewrites.items():
+        for f in dataclasses.fields(ScanResult):
+            if f.name == "findings":
+                continue
+            assert getattr(result, f.name) == getattr(original, f.name), (label, f.name)
+    assert [f.location for f in rewrites["exclusion filter"].findings] == ["a.py:1"]
+
+
+def _engine_rewrite_with_exclusions(original):
+    """Run the real `_run_one_scanner` exclusion block on a canned result."""
+    scanner = SimpleNamespace(
+        name="s", scan=lambda path, config=None: original, is_available=lambda: True,
+    )
+    engine = _engine()
+    with patch.object(engine, "_run_scanner_with_timeout", return_value=original):
+        return engine._run_one_scanner(scanner, ".", {}, ["excluded/*"], None)
+
+
+@pytest.mark.parametrize(
+    ("stdout", "label"),
+    [("[]", "empty array"), ('{"message": "x"}', "not an array"), ("not json", "not json")],
+)
+def test_supply_chain_actionlint_exit_1_with_nothing_parsed_is_not_clean(
+    stdout, label, tmp_path,
+):
+    _supply_chain.actionlint = (1, stdout, "")
+    outcome, _ = _run("supply-chain", tmp_path, _supply_chain)
+
+    assert outcome.findings == [], label
+    assert [p.phase for p in outcome.failed_phases] == ["actionlint"], label
+
+
+def test_supply_chain_actionlint_exit_1_with_no_output_is_not_clean(tmp_path):
+    _supply_chain.actionlint = (1, "", "")
+    outcome, _ = _run("supply-chain", tmp_path, _supply_chain)
+
+    assert [p.phase for p in outcome.failed_phases] == ["actionlint"]
+
+
+def test_junit_reports_partial_and_parse_failures_as_errors():
+    from argus.core.models import PhaseResult, ScanResult, ScanSummary
+    from argus.reporters.junit import JUnitReporter
+
+    summary = ScanSummary(results=[
+        ScanResult("partial", phase_results=[PhaseResult("tflint", "failed", error="boom")]),
+        ScanResult("unparsable", metadata={"parse_failed": True}),
+    ])
+    xml = JUnitReporter()._build_root(summary)
+
+    suites = {s.get("name"): s for s in xml.iter("testsuite")}
+    assert suites["partial"].get("errors") == "1"
+    assert suites["unparsable"].get("errors") == "1"
+
+
+def test_phase_error_is_redacted_before_it_is_cut():
+    from argus.core.models import PhaseResult
+
+    token = "ghp_" + "a1B2" * 9
+    error = PhaseResult("p", "failed", error="x" * 380 + " " + token).to_dict()["error"]
+
+    assert len(error) <= 400
+    assert "ghp_" not in error

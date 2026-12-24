@@ -52,7 +52,7 @@ def _actionlint_failure(meta: dict) -> str | None:
     Exit codes: 0 no problems, 1 problems found, 2 bad option, 3 fatal error.
     """
     if meta["returncode"] in (0, 1):
-        return None
+        return meta.get("error")
     return meta.get("error") or f"actionlint exited with code {meta['returncode']}"
 
 
@@ -324,7 +324,7 @@ class SupplyChainScanner:
         meta = {"returncode": result.returncode}
 
         if not output_text:
-            if result.returncode in (0, 1):
+            if result.returncode == 0:
                 meta["info"] = "No findings"
             else:
                 meta["error"] = result.stderr.strip() or "No output produced"
@@ -332,7 +332,13 @@ class SupplyChainScanner:
 
         output_file.write_text(output_text)  # ``{{json .}}`` is already an array
 
-        findings = self.parse_actionlint_results(output_file)
+        try:
+            findings = self.parse_actionlint_results(output_file)
+        except ValueError:
+            findings = []
+        if not findings and result.returncode == 1:
+            # Exit 1 means problems were found; none parsed is not a clean run.
+            meta["error"] = "actionlint exited 1 but no problems could be parsed"
         return findings, meta
 
     def _build_rules_map(self, run: dict) -> dict[str, dict]:

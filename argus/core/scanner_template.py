@@ -70,6 +70,8 @@ class ScanPaths:
 
     workspace: str
     output: str
+    # The scan root on the host. Differs from ``workspace`` in container mode.
+    host_workspace: str = ""
 
 
 def workspace_file(workspace: str, rel_path: str) -> str:
@@ -110,6 +112,12 @@ class _SubprocessScanner(Protocol):
 
     def parse_results(self, output_path: Path) -> list[Finding] | tuple:
         ...  # pragma: no cover
+
+
+def _stderr_failure(scanner, stderr: str | None) -> str | None:
+    """The scanner's own verdict on stderr, for tools that exit 0 after an error."""
+    check = getattr(scanner, "stderr_failure", None)
+    return check(stderr or "") if check else None
 
 
 def run_subprocess_scan(
@@ -158,7 +166,9 @@ def run_subprocess_scan(
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         output_file = Path(tmp_dir) / output_filename
-        paths = ScanPaths(workspace=path, output=str(output_file))
+        paths = ScanPaths(
+            workspace=path, output=str(output_file), host_workspace=path,
+        )
 
         cmd = scanner.build_args(paths, config)
         logger.debug("[%s] running: %s", scanner.name, " ".join(cmd))
@@ -269,6 +279,11 @@ def run_subprocess_scan(
                 metadata.update(extra)
         else:
             findings = parsed
+
+        reason = _stderr_failure(scanner, result.stderr)
+        if reason:
+            metadata["execution_failed"] = True
+            metadata["execution_failure_reason"] = reason[:400]
 
         return ScanResult(
             scanner=scanner.name,

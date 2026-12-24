@@ -11,6 +11,7 @@ its natural home, as a cross-scanner, scope-level artifact.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from argus.core.models import ScanResult, ScanSummary
@@ -24,10 +25,8 @@ def _scope_summary(summary: ScanSummary, scope: str) -> ScanSummary:
     for result in summary.results:
         kept = [f for f in result.findings if scope_for_finding(f) == scope]
         if kept:
-            results.append(ScanResult(
-                scanner=result.scanner,
-                findings=kept,
-                metadata=dict(result.metadata or {}),
+            results.append(replace(
+                result, findings=kept, metadata=dict(result.metadata or {}),
             ))
     return ScanSummary(
         results=results,

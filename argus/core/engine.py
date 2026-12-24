@@ -599,13 +599,7 @@ class ArgusEngine:
                     excluded_count,
                     scanner.name,
                 )
-                result = ScanResult(
-                    scanner=result.scanner,
-                    findings=filtered_findings,
-                    raw_report=result.raw_report,
-                    sarif_report=result.sarif_report,
-                    metadata=result.metadata,
-                )
+                result = replace(result, findings=filtered_findings)
 
         return result
 
@@ -1321,6 +1315,7 @@ class ArgusEngine:
                 paths = ScanPaths(
                     workspace="/workspace",
                     output="/output/results.json",
+                    host_workspace=abs_path,
                 )
                 container_args = scanner.build_args(paths, config or {})
                 # ENTRYPOINT-based images supply the binary; drop argv[0].
@@ -1535,6 +1530,12 @@ class ArgusEngine:
                         len(findings),
                         result_files[0].name,
                     )
+
+            from .scanner_template import _stderr_failure
+            reason = _stderr_failure(scanner, proc.stderr)
+            if reason:
+                metadata_extra["execution_failed"] = True
+                metadata_extra["execution_failure_reason"] = reason[:400]
 
             return ScanResult(
                 scanner=scanner.name,

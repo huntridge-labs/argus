@@ -608,6 +608,7 @@ def _summarize_results(results_data: dict) -> dict[str, Any]:
     """
     summary: dict[str, Any] = {
         "passed": results_data.get("passed"),
+        "failed_scanners": results_data.get("failed_scanners", []),
         "severity_threshold": results_data.get("severity_threshold"),
         "scanner_severity_thresholds": results_data.get("scanner_severity_thresholds") or {},
         "counts": {
