@@ -24,7 +24,7 @@ This action checks Dockerfiles for best practices and common issues. It uploads 
 |-------|-------------|----------|---------|
 | `fail_on_issues` | Fail the job if issues are found | No | `false` |
 | `fail_on_tool_error` | Fail the job when the linter tool itself errors (a crash — argus exit code 2), independent of `fail_on_issues`. Tool errors are always surfaced in the job log, status table, and PR comment; this only makes them block. | No | `false` |
-| `paths` | Paths to search for Dockerfiles (space-separated) | No | `.` |
+| `paths` | File or folder to check for Dockerfiles (one path) | No | `.` |
 | `config_file` | Path to Hadolint configuration file | No | `''` |
 | `ignore_rules` | Hadolint rules to ignore (comma-separated) | No | `''` |
 

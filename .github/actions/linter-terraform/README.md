@@ -25,7 +25,7 @@ This action validates Terraform files using `terraform fmt`, `terraform validate
 |-------|-------------|----------|---------|
 | `fail_on_issues` | Fail the job if issues are found | No | `false` |
 | `fail_on_tool_error` | Fail the job when the linter tool itself errors (a crash — argus exit code 2), independent of `fail_on_issues`. Tool errors are always surfaced in the job log, status table, and PR comment; this only makes them block. | No | `false` |
-| `paths` | Paths to search for Terraform files (space-separated) | No | `.` |
+| `paths` | File or folder to check for Terraform files (one path) | No | `.` |
 | `terraform_version` | Terraform version to use | No | `latest` |
 | `run_tflint` | Run TFLint in addition to fmt/validate | No | `true` |
 

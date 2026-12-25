@@ -567,12 +567,12 @@ class TestArgusScan:
                     "argus.scanners.get_available_scanners", return_value=[],
                 ):
                     _run(argus_scan(
-                        scanners=["bandit", "gitleaks"], path="/src",
+                        scanners=["bandit", "gitleaks"], path=".",
                     ))
 
         mock_engine.run.assert_called_once_with(
             scanner_names=["bandit", "gitleaks"],
-            path="/src",
+            path=".",
         )
 
     def test_scan_with_severity_threshold(self):
