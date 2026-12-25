@@ -7,6 +7,8 @@ a tailored argus.yml with the right scanners enabled.
 import sys
 from pathlib import Path
 
+from argus.core.terminal_caps import strip_color, supports_color
+
 # Banner displayed on init.
 # Source of truth: img/argus_logo.txt (editable without code changes).
 _LOGO_PATH = Path(__file__).resolve().parent.parent / "img" / "argus_logo.txt"
@@ -81,7 +83,8 @@ def run_init(
     config_path = root / "argus.yml"
 
     if sys.stderr.isatty():
-        print(_load_banner(), file=sys.stderr)
+        banner = _load_banner()
+        print(banner if supports_color(sys.stderr) else strip_color(banner), file=sys.stderr)
         print(file=sys.stderr)
 
     if config_path.exists() and not force:
@@ -530,6 +533,8 @@ def _print_summary(
     D = "\033[90m"
     Y = "\033[33m"
     R = "\033[0m"
+    if not supports_color(sys.stdout):
+        G = B = D = Y = R = ""
 
     print(f"\n{B}  Initialized!{R}  {D}Created {config_path}{R}")
 

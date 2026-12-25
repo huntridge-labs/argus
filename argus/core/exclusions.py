@@ -129,10 +129,10 @@ def ignore_files_for(scanner: str | None) -> list[str]:
 def log_exclusion_set(patterns: list[str]) -> None:
     """Log the full exclusion set for forensic audit trail."""
     if not patterns:
-        logger.info("No path exclusions active")
+        logger.debug("No path exclusions active")
         return
 
-    logger.info(
+    logger.debug(
         "Excluding %d path pattern(s): %s",
         len(patterns),
         ", ".join(patterns[:20]) + ("..." if len(patterns) > 20 else ""),

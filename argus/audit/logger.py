@@ -13,6 +13,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from argus.core.terminal_caps import supports_color
+
 from .secrets import mask_secrets
 
 
@@ -176,7 +178,7 @@ def get_logger(
 
     # Console handler — colored, level resolved above
     # (DEBUG when verbose, WARNING when quiet, INFO otherwise).
-    use_color = sys.stderr.isatty()
+    use_color = supports_color(sys.stderr)
     console = logging.StreamHandler(sys.stderr)
     console.setLevel(console_level)
     console.setFormatter(ColoredConsoleFormatter(use_color=use_color))

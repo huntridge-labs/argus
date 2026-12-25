@@ -7,7 +7,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import TextIO
+from typing import NoReturn, TextIO
 
 # Exit codes
 EXIT_SUCCESS = 0
@@ -402,9 +402,33 @@ def _build_common_parent() -> argparse.ArgumentParser:
     return parent
 
 
+class _ArgumentParser(argparse.ArgumentParser):
+    """Answer a mistake with the mistake, not a page of options."""
+
+    def parse_args(self, args=None, namespace=None):
+        parsed, unknown = self.parse_known_args(args, namespace)
+        if unknown:
+            # argparse blames the top-level command, whose help lists no options.
+            names = (getattr(parsed, d, None) for d in ("command", "sbom_action", "cache_action"))
+            self._stop(
+                " ".join([self.prog, *filter(None, names)]),
+                f"unrecognized arguments: {' '.join(unknown)}",
+            )
+        return parsed
+
+    def error(self, message: str) -> NoReturn:
+        self._stop(self.prog, message)
+
+    def _stop(self, command: str, message: str) -> NoReturn:
+        self.exit(
+            EXIT_ERROR,
+            f"{command}: error: {message}\nRun '{command} --help' to see every option.\n",
+        )
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level argument parser with scan and report subcommands."""
-    parser = argparse.ArgumentParser(
+    parser = _ArgumentParser(
         prog="argus",
         description="Argus Security Scanner — comprehensive security scanning for your codebase",
         epilog="Run 'argus <command> --help' for subcommand-specific options.",
@@ -2123,7 +2147,7 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
     )
     manifest.execution_backend = config.execution.backend
 
-    log.info("Argus scan starting")
+    log.debug("Argus scan starting")
 
     # Decide whether to persist raw per-scanner outputs alongside the
     # canonical argus-results.json. Default OFF — scanners like
@@ -2212,7 +2236,7 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
     sbom_batch_failures: list[tuple[str, str]] = []
     try:
         scanner_names = [args.scanner] if args.scanner else None
-        log.info("Running scanners: %s", scanner_names or "all enabled")
+        log.debug("Running scanners: %s", scanner_names or "all enabled")
         if sbom_files:
             # SBOM mode: run the engine once per discovered SBOM, then
             # merge the per-file ScanSummary objects into one so the rest
@@ -2303,9 +2327,10 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
                 format_resolutions_for_display(engine._last_resolutions),
             )
         log.info(
-            "Scan complete: %d scanner(s), %d finding(s)",
+            "Scan complete: %d scanner(s), %d finding(s). Results are in %s",
             len(summary.results),
             summary.total_count,
+            output_dir,
         )
     except Exception as exc:
         log.error("Scan failed: %s", exc)
@@ -2472,7 +2497,7 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
     else:
         exit_code = EXIT_SUCCESS
     finalize_manifest(manifest, summary=summary, exit_code=exit_code, output_dir=output_dir)
-    log.info("Audit manifest written to %s/argus-audit.json", output_dir)
+    log.debug("Audit manifest written to %s/argus-audit.json", output_dir)
 
     # --interface: hand off to the chosen viewer against the
     # just-written results. Intentionally AFTER finalize_manifest so
@@ -2985,7 +3010,7 @@ def _cmd_container_scan(
         exit_code=exit_code,
         output_dir=output_dir,
     )
-    log.info("Audit manifest written to %s/argus-audit.json", output_dir)
+    log.info("Results are in %s", output_dir)
 
     # Surface the update notice last — past PASS/FAIL, past audit
     # finalize — so it never hides scan results behind version chatter.
@@ -3123,9 +3148,11 @@ def _print_dast_terminal(summary) -> None:
         print(f"  {r.name:<20} {r.target_url:<30} {status}")
     unfinished = [r.name for r in summary.results if r.scan_error or not r.healthy]
     if unfinished:
-        print(
-            f"\nStatus: INCOMPLETE (did not finish: {', '.join(unfinished)}). "
-            "This is not a clean result."
+        from argus.reporters.terminal import YELLOW, print_final_line
+        print()
+        print_final_line(
+            f"Status: INCOMPLETE (did not finish: {', '.join(unfinished)}). "
+            "This is not a clean result.", YELLOW,
         )
     print()
 

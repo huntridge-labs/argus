@@ -191,12 +191,10 @@ def _has_toml_section(path: Path, section: str) -> bool:
 
 
 def log_resolutions(resolutions: list[ConfigResolution]) -> None:
-    """Emit one INFO line per resolution for scan-startup transparency."""
-    if not resolutions:
-        return
-    logger.info("Scanner config resolution:")
+    """Say which config file each scanner uses. A missing one is only a detail."""
     for res in resolutions:
-        logger.info("  %s", res.log_line())
+        level = logging.INFO if res.path else logging.DEBUG
+        logger.log(level, "Config for %s", res.log_line())
 
 
 def format_resolutions_for_display(resolutions: list[ConfigResolution]) -> str:

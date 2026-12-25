@@ -17,7 +17,8 @@ supply-chain tool.
 from __future__ import annotations
 
 import os
-from typing import Mapping
+import re
+from typing import Mapping, TextIO
 
 GRAPHICS_NONE = "none"
 GRAPHICS_KITTY = "kitty"
@@ -77,6 +78,22 @@ def supports_hyperlinks(env: Mapping[str, str] | None = None) -> bool:
 def supports_truecolor(env: Mapping[str, str] | None = None) -> bool:
     """True when the terminal advertises 24-bit colour via ``COLORTERM``."""
     return (_env(env).get("COLORTERM") or "").lower() in ("truecolor", "24bit")
+
+
+def supports_color(stream: TextIO, env: Mapping[str, str] | None = None) -> bool:
+    """True when ``stream`` is a terminal and the user has not opted out.
+
+    Any non-empty ``NO_COLOR`` turns color off (https://no-color.org).
+    """
+    e = _env(env)
+    if e.get("NO_COLOR") or (e.get("TERM") or "").lower() == "dumb":
+        return False
+    return stream.isatty()
+
+
+def strip_color(text: str) -> str:
+    """``text`` without ANSI color codes."""
+    return re.sub(r"\033\[[0-9;]*m", "", text)
 
 
 def capability_summary(env: Mapping[str, str] | None = None) -> str:
