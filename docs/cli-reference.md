@@ -1,6 +1,6 @@
 # Argus CLI Reference (v1.17.2)
 
-> Auto-generated from argparse definitions on 2026-12-24.
+> Auto-generated from argparse definitions on 2026-12-25.
 > Do not edit manually — run `python -m scripts.ci.gen_cli_docs` to regenerate.
 
 Argus Security Scanner — comprehensive security scanning for your codebase
@@ -108,7 +108,7 @@ argus scan [-h] [--no-update-check] [--path PATH] [--config CONFIG]
 | `--no-spinner` | Disable animated spinner output | `false` |
 | `--no-timestamp` | Write output directly to --output-dir without a timestamped subdirectory. Useful in CI where a predictable output path is needed. | `false` |
 | `--output-vars` | Write scan result counts as key=value pairs to FILE. Useful in CI: cat FILE >> $GITHUB_OUTPUT. Keys: critical_count, high_count, medium_count, low_count, info_count, total_count, passed. |  |
-| `--exclude`, `-e` | Comma-separated paths or patterns to exclude from scanning. A name like 'build' matches a whole file or folder name at any depth (not 'builder.py'); 'src/vendor' matches whole folders in a row; a leading '/' anchors to the scan root. Added on top of .gitignore, .dockerignore, and built-in defaults. | `` |
+| `--exclude`, `-e` | Comma-separated paths or patterns to exclude from scanning. A name like 'build' matches a whole file or folder name at any depth (not 'builder.py'); 'src/vendor' matches whole folders in a row; a leading '/' anchors to the scan root. Added on top of .gitignore, .dockerignore, and built-in defaults. A .dockerignore line that matches everything ('*') excludes nothing. | `` |
 | `--no-default-excludes` | Drop built-in exclusions (node_modules, .git, ...) and .gitignore / .dockerignore patterns. Only --exclude and argus.yml exclude: take effect. Use when you explicitly want to scan what the defaults would normally skip. | `false` |
 | `--dry-run` | Resolve config and print the planned scanner invocations without executing them. Useful for verifying which per-scanner config files, paths, and excludes Argus will use. | `false` |
 | `--sbom` | Scan a pre-built SBOM or directory of SBOMs (CycloneDX JSON/XML, SPDX JSON/tag-value, or Syft JSON). When PATH is a directory, argus walks it recursively, sniffs each file, and scans every SBOM it finds. Auto-enables the SBOM-capable scanners regardless of argus.yml: osv plus the matcher that reads the SBOM's generator (grype for syft and grype SBOMs, trivy for trivy SBOMs, both for any other generator). Name a scanner to run just that one. Filesystem scanners (bandit, gitleaks, ...) are skipped since they have nothing to scan. |  |

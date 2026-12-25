@@ -5,6 +5,10 @@ path ignore files (.semgrepignore). Combined with --exclude CLI patterns and
 argus.yml config, this produces the exclusion set applied pre-scan and
 post-scan.
 
+A ``.dockerignore`` line that matches everything (``*``, ``**``) starts a
+keep list. It says what goes into the image, not what to scan, so it is not
+an exclusion.
+
 A tool-specific ignore file applies to its own tool only. ``.semgrepignore``
 is written for opengrep; a ``**/*.json`` line there must not drop OSV's
 package-lock.json findings, and ``tests/`` must not hide bandit's.
@@ -68,6 +72,7 @@ def build_exclusion_set(
     config_excludes: str = "",
     use_defaults: bool = True,
     scanner: str | None = None,
+    noted: set[Path] | None = None,
 ) -> list[str]:
     """Build exclusion patterns from all sources, for one scanner.
 
@@ -80,6 +85,9 @@ def build_exclusion_set(
       3. argus.yml scanner-level exclude config
       4. --exclude CLI flag
 
+    ``noted`` collects the keep lists already logged, so a run that builds
+    one set per scanner mentions each file once.
+
     Returns a deduplicated list of exclusion patterns.
     """
     patterns: list[str] = list(_BUILTIN_EXCLUDES) if use_defaults else []
@@ -90,6 +98,10 @@ def build_exclusion_set(
             path = root / ignore_file
             if path.is_file():
                 file_patterns = _parse_ignore_file(path)
+                if ignore_file == ".dockerignore":
+                    file_patterns = _without_keep_list(
+                        file_patterns, path, noted,
+                    )
                 if file_patterns:
                     patterns.extend(file_patterns)
                     logger.info(
@@ -117,6 +129,49 @@ def build_exclusion_set(
             unique.append(p)
 
     return unique
+
+
+def _matches_everything(pattern: str) -> bool:
+    """True for ``*``, ``**``, ``/*``, ``**/*`` and the like."""
+    negated, _, _, segments = parse_pattern(pattern)
+    return (
+        not negated
+        and bool(segments)
+        and set(segments) <= {"*", "**"}
+        and segments.count("*") <= 1
+    )
+
+
+def _without_keep_list(
+    patterns: list[str], path: Path, noted: set[Path] | None,
+) -> list[str]:
+    """``.dockerignore`` patterns minus its match-all lines.
+
+    The ``!`` lines that only took things back from those go too. Left in,
+    they would override ``.gitignore`` and the built-in excludes. A ``!``
+    line below an ordinary line stays: it may take that one back.
+    """
+    matches_all = next(filter(_matches_everything, patterns), None)
+    if matches_all is None:
+        return patterns
+
+    if noted is None or path not in noted:
+        logger.info(
+            "%s: '%s' matches everything. It lists what goes into the image, "
+            "not what to scan, so it excludes nothing here.",
+            path, matches_all,
+        )
+    if noted is not None:
+        noted.add(path)
+
+    kept: list[str] = []
+    for pattern in patterns:
+        if _matches_everything(pattern):
+            continue
+        if pattern.startswith("!") and all(k.startswith("!") for k in kept):
+            continue
+        kept.append(pattern)
+    return kept
 
 
 def ignore_files_for(scanner: str | None) -> list[str]:

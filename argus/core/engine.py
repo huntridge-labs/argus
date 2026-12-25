@@ -358,10 +358,12 @@ class ArgusEngine:
         # Build unified exclusion set from ignore files + config + CLI
         scan_root = path or "."
         self._run_root = scan_root
+        self._noted_keep_lists: set[Path] = set()
         exclusion_patterns = build_exclusion_set(
             scan_path=scan_root,
             cli_excludes=exclude,
             use_defaults=use_default_excludes,
+            noted=self._noted_keep_lists,
         )
         log_exclusion_set(exclusion_patterns)
 
@@ -522,6 +524,7 @@ class ArgusEngine:
                 config_excludes=scanner_exclude,
                 use_defaults=use_defaults,
                 scanner=name,
+                noted=self._noted_keep_lists,
             )
             extra = [p for p in combined_patterns if p not in exclusion_patterns]
             if extra:
