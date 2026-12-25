@@ -32,6 +32,11 @@ _OTHER_MARKER = " "
 # run never looks like a low-severity one.
 _CLEAN_GLYPH = "✓ none"
 
+# A run where a scanner did not run, and one whose results file is broken.
+# Neither may show the clean tick.
+_INCOMPLETE_GLYPH = "! incomplete"
+_UNREADABLE_GLYPH = "! unreadable"
+
 
 def run_glyph(worst_severity: Severity | None) -> str:
     """Return the severity glyph for a run's worst finding.
@@ -53,7 +58,15 @@ def format_run_row(run: dict, *, current: bool) -> str:
     so a partial dict never crashes the sidebar.
     """
     marker = _CURRENT_MARKER if current else _OTHER_MARKER
-    glyph = run_glyph(run.get("worst_severity"))
+    worst = run.get("worst_severity")
+    if not run.get("readable", True):
+        glyph = _UNREADABLE_GLYPH
+    elif not run.get("not_finished"):
+        glyph = run_glyph(worst)
+    elif worst is None:
+        glyph = _INCOMPLETE_GLYPH
+    else:
+        glyph = f"{run_glyph(worst)} {_INCOMPLETE_GLYPH}"
     label = run.get("label") or "(run)"
     count = run.get("count") or 0
     return f"{marker} {glyph}  {label}   {count}"

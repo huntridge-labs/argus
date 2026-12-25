@@ -148,7 +148,18 @@
   </div>
 {% else %}
   <div class="placeholder">
+    {% if total %}
     <p>No findings match the current filter. Try widening the severity
        threshold or clearing the product / scanner selection.</p>
+    {% elif scan_context_bar.not_finished %}
+    <p>No findings, but this scan is incomplete. These scanners did not finish:</p>
+    <ul>
+      {% for entry in scan_context_bar.not_finished %}
+        <li><strong>{{ entry.scanner }}</strong>: {{ entry.reasons | join('; ') }}</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>This scan has no findings.</p>
+    {% endif %}
   </div>
 {% endif %}

@@ -83,6 +83,10 @@ hardcoded colours), so it flips cleanly with the theme toggle / your OS
 
 ![Argus browser dashboard in light theme — same charts and cards, light surfaces with dark text](images/browser/dashboard-light.png)
 
+When a scanner did not finish, the page opens with "This scan is incomplete",
+the scanner's name and the reason. The bar under the header repeats it on every
+page, and the recent runs list, the picker and `/diff` mark that scan too.
+
 ### Command palette (`Cmd`/`Ctrl` + `K`)
 
 Browser parity with the TUI's `Ctrl+P`: a fuzzy launcher over the page's own

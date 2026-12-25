@@ -36,6 +36,7 @@ from argus.core.findings_view import (
     compute_summary,
     diff_scans,
     finding_detail_rows,
+    scanners_not_finished,
     unique_products,
     unique_scanners,
 )
@@ -186,6 +187,7 @@ def _scan_metadata(scan_summary, resolved: Path | None) -> dict | None:
             "image": md.get("image"),
             "digest": md.get("digest"),
             "total_count": getattr(r, "total_count", 0),
+            "finished": not r.failure_reasons,
         })
 
     # File metadata — resolved is the actual argus-results.json path;
@@ -250,6 +252,8 @@ def _context_bar(scan_summary, resolved: Path | None) -> dict | None:
         "commit": (ctx.commit_sha[:7] if ctx and ctx.commit_sha else ""),
         "mtime": mtime,
         "total": scan_summary.total_count,
+        "scanner_count": len(scan_summary.results),
+        "not_finished": scanners_not_finished(scan_summary),
     }
 
 
@@ -488,6 +492,7 @@ def create_app(
             "severity": svg_charts.severity_donut(
                 trends.severity_breakdown(findings), size=180, center=total,
             ),
+            "trend_runs": trends.comparable_runs(recent_scans),
             "trend": svg_charts.trend_line(series, width=300, height=90) if len(series) >= 2 else "",
             "scanners": _scanner_bars(trends.scanner_breakdown(findings)[:6]),
         }
@@ -852,6 +857,8 @@ def create_app(
                 context=context,
             )
 
+        context["a_not_finished"] = scanners_not_finished(a_summary)
+        context["b_not_finished"] = scanners_not_finished(b_summary)
         context["a_label"] = str(a_path) if a_path else a
         context["b_label"] = str(b_path) if b_path else b
         context["diff"] = diff_scans(

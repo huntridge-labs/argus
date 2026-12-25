@@ -266,6 +266,9 @@ summary::-webkit-details-marker { display: none; }
 }
 .warnings h3 { color: var(--high-fg); margin-top: 0; }
 .warnings ul { margin: .25rem 0 0; padding-left: 1.25rem; }
+.warnings p { margin: .25rem 0; }
+.warnings li { overflow-wrap: anywhere; }
+.incomplete-text { color: var(--high-fg); font-weight: 600; }
 
 /* Empty state, e.g. no scan loaded */
 .placeholder { padding: var(--s5); border: 1px dashed var(--border-strong); background: none; color: var(--fg-muted); }

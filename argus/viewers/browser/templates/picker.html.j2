@@ -1,5 +1,10 @@
 {% extends "base.html.j2" %}
 {% block title %}Argus — Switch scan{% endblock %}
+{%- macro state(entry) -%}
+  {%- if not entry.readable %}<span class="incomplete-text">unreadable</span>
+  {%- elif entry.not_finished %}<span class="incomplete-text">incomplete</span>{% endif -%}
+{%- endmacro -%}
+
 {% block content %}
 
 <h2>Switch scan</h2>
@@ -31,6 +36,7 @@
     <span class="muted-small">
       <code>argus-results.json</code> detected here.
     </span>
+    {% for entry in entries if entry.is_results_file %}{{ state(entry) }}{% endfor %}
   {% else %}
     <em class="muted">No <code>argus-results.json</code> in this folder — click into a subfolder below, or type a path to jump.</em>
   {% endif -%}
@@ -86,9 +92,11 @@
         <td>
           {%- if entry.has_results -%}
             <a href="/?scan={{ entry.path | urlencode }}" class="accent-strong">Load scan</a>
-            <span class="muted">{{ entry.finding_count }} finding{{ entry.finding_count != 1 and 's' or '' }}</span>
+            {% if entry.readable %}<span class="muted">{{ entry.finding_count }} finding{{ entry.finding_count != 1 and 's' or '' }}</span>{% endif %}
+            {{ state(entry) }}
           {%- elif entry.is_results_file -%}
             <a href="/?scan={{ entry.path | urlencode }}" class="accent-strong">Load scan</a>
+            {{ state(entry) }}
           {%- else -%}
             <span class="muted">—</span>
           {%- endif -%}

@@ -46,6 +46,16 @@
     </div>
   </div>
 
+  {% if a_not_finished or b_not_finished %}
+    <section class="warnings">
+      <h3>{{ 'Both scans are' if a_not_finished and b_not_finished else 'One scan is' }} incomplete</h3>
+      <ul>
+        {% if a_not_finished %}<li>Before: some new findings may be old. Did not finish: {{ a_not_finished | map(attribute='scanner') | join(', ') }}</li>{% endif %}
+        {% if b_not_finished %}<li>After: some fixed findings may still be there. Did not finish: {{ b_not_finished | map(attribute='scanner') | join(', ') }}</li>{% endif %}
+      </ul>
+    </section>
+  {% endif %}
+
   <div class="diff-tally">
     <span class="diff-tally-pill diff-new">
       <strong>{{ diff.new | length }}</strong> new

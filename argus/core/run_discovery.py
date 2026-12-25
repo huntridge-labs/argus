@@ -25,7 +25,7 @@ import json
 from pathlib import Path
 
 from argus.core.findings_view import SEVERITY_ORDER
-from argus.core.models import Severity
+from argus.core.models import ScanResult, Severity
 
 
 # Canonical name of the JSON artifact the ``json`` reporter writes and
@@ -76,15 +76,50 @@ def peek_run_stats(results_file: Path) -> tuple[int | None, Severity | None]:
     ``SEVERITY_ORDER`` index (CRITICAL beats HIGH beats …); ``None`` when
     there are no findings or none carried a recognizable severity.
     """
-    count = 0
-    worst_index: int | None = None
+    data = _read_results(results_file)
+    return (None, None) if data is None else _run_stats(data)
+
+
+def _read_results(results_file: Path) -> dict | None:
+    """The parsed results file, or None when it can't be read."""
     try:
         with results_file.open(encoding="utf-8") as fh:
             data = json.load(fh)
-    except (OSError, json.JSONDecodeError):
-        return None, None
-    if not isinstance(data, dict):
-        return None, None
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _not_finished(data: dict) -> list[str]:
+    """Names of the scanners that did not run, or skipped part of their input.
+
+    Reads each raw result without its findings, so a big results file
+    stays cheap. ``ScanResult`` decides what counts, as in every report.
+    """
+    names: list[str] = []
+    for raw in data.get("results") or []:
+        if not isinstance(raw, dict):
+            continue
+        name = str(raw.get("scanner") or "unknown")
+        try:
+            finished = not ScanResult.from_dict({
+                "scanner": name,
+                "metadata": raw.get("metadata"),
+                "phase_results": [
+                    {**p, "findings": []} for p in raw.get("phase_results") or []
+                ],
+            }).failure_reasons
+        except (AttributeError, TypeError, ValueError):
+            finished = False  # a broken entry is not a clean one
+        if not finished:
+            names.append(name)
+    return names
+
+
+def _run_stats(data: dict) -> tuple[int, Severity | None]:
+    """``(finding_count, worst_severity)`` of a parsed results file."""
+    count = 0
+    worst_index: int | None = None
     for result in data.get("results", []) or []:
         if not isinstance(result, dict):
             continue
@@ -123,6 +158,9 @@ def discover_runs(
             "is_current":     True if this dir is the loaded scan,
             "count":          finding count peeked from the JSON,
             "worst_severity": Severity | None (most severe finding),
+            "not_finished":   names of scanners that did not run, or skipped
+                              part of their input,
+            "readable":       False when the results file is broken,
             "mtime":          results-file mtime as epoch seconds,
         }
 
@@ -198,7 +236,8 @@ def _describe_run(
             return None
         seen.add(resolved)
 
-        count, worst = peek_run_stats(results_file)
+        data = _read_results(results_file)
+        count, worst = _run_stats(data) if data is not None else (None, None)
         return {
             "path": str(candidate),
             "label": candidate.name,
@@ -210,6 +249,8 @@ def _describe_run(
             # it silently vanish from the sidebar.
             "count": count or 0,
             "worst_severity": worst,
+            "not_finished": _not_finished(data) if data is not None else [],
+            "readable": data is not None,
             "mtime": results_file.stat().st_mtime,
         }
     except (PermissionError, OSError):
@@ -231,6 +272,8 @@ def list_directory(
             "is_results_file": True for an argus-results.json file,
             "has_results":     True for a dir containing one directly,
             "finding_count":   count if has_results else None,
+            "not_finished":    names of scanners that did not finish,
+            "readable":        False when its results file is broken,
         }
 
     Directories first, then files, alphabetical within each group.
@@ -255,11 +298,17 @@ def list_directory(
 
         has_results = False
         finding_count = None
-        if is_dir:
-            candidate = item / RESULTS_FILENAME
-            if candidate.is_file():
-                has_results = True
-                finding_count, _ = peek_run_stats(candidate)
+        not_finished: list[str] = []
+        readable = True
+        candidate = item / RESULTS_FILENAME if is_dir else item
+        if is_results_file or (is_dir and candidate.is_file()):
+            has_results = is_dir
+            data = _read_results(candidate)
+            readable = data is not None
+            if data is not None:
+                count, _ = _run_stats(data)
+                finding_count = count if is_dir else None
+                not_finished = _not_finished(data)
 
         entries.append({
             "name": name,
@@ -268,6 +317,8 @@ def list_directory(
             "is_results_file": is_results_file,
             "has_results": has_results,
             "finding_count": finding_count,
+            "not_finished": not_finished,
+            "readable": readable,
         })
 
     return entries, None

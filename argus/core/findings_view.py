@@ -242,6 +242,27 @@ def severity_counts(findings: Iterable[Finding]) -> dict[Severity, int]:
     return counts
 
 
+def scanners_not_finished(summary) -> list[dict]:
+    """Scanners whose results are not the whole picture, and why.
+
+    ``[{"scanner": str, "reasons": [str, ...]}, ...]``, empty when every
+    scanner finished. No findings from one of these does not mean clean.
+    """
+    return [
+        {"scanner": r.scanner, "reasons": r.failure_reasons}
+        for r in summary.results if r.failure_reasons
+    ]
+
+
+def not_finished_line(not_finished: list[dict], total: int) -> str:
+    """One line: ``3 of 4 scanners did not finish: bandit, osv, trivy``."""
+    names = ", ".join(entry["scanner"] for entry in not_finished)
+    return (
+        f"{len(not_finished)} of {total} scanner{'' if total == 1 else 's'} "
+        f"did not finish: {names}"
+    )
+
+
 def compute_summary(findings: list[Finding], *, top_n: int = 3) -> dict:
     """Executive-dashboard payload: per-product + per-scanner breakdowns.
 
