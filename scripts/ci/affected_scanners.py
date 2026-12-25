@@ -10,8 +10,10 @@ Prints, one per line:
   - otherwise the scanner names whose own module files changed (resolved
     via each registered scanner's ``__module__``, so renames like
     ``trivy_iac.py`` → ``trivy-iac`` and ``supply_chain.py`` →
-    ``supply-chain`` map correctly);
-  - nothing when no scanner/linter code changed (callers skip the smoke).
+    ``supply-chain`` map correctly). Scanners without a container image
+    are left out: they have no smoke test, and a ``pytest -k`` that
+    matches nothing exits 5;
+  - nothing when no container scanner changed (callers skip the smoke).
 
 Usage:
   python -m scripts.ci.affected_scanners [BASE_REF]   # default origin/main
@@ -34,12 +36,14 @@ CROSS_CUTTING = frozenset({
 
 
 def _module_path_to_scanners() -> dict[str, list[str]]:
-    """Map each scanner module's repo-relative path to the scanner names
-    it registers (a module can register more than one)."""
+    """Map each scanner module's repo-relative path to the container
+    scanner names it registers (a module can register more than one)."""
     from argus.scanners import SCANNER_REGISTRY
 
     out: dict[str, list[str]] = {}
     for name, cls in SCANNER_REGISTRY.items():
+        if not getattr(cls(), "container_image", None):
+            continue
         path = cls.__module__.replace(".", "/") + ".py"
         out.setdefault(path, []).append(name)
     return out
