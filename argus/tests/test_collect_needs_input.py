@@ -45,6 +45,19 @@ def test_nothing_to_collect(fill, tmp_path):
     assert not (tmp_path / "package").exists()
 
 
+def test_a_scanner_with_no_files_is_named(tmp_path):
+    result = tmp_path / "in" / "argus-results-bandit"
+    result.mkdir(parents=True)
+    (result / "argus-results.json").write_text("{}")
+    (tmp_path / "in" / "argus-results-zizmor").mkdir()
+
+    proc = collect(tmp_path)
+
+    assert proc.returncode == EXIT_SUCCESS, proc.stderr
+    assert "no result files from zizmor" in proc.stdout + proc.stderr
+    assert (tmp_path / "package/scanners/zizmor").is_dir()
+
+
 def test_results_are_collected(tmp_path):
     result = tmp_path / "in" / "argus-results-bandit"
     result.mkdir(parents=True)

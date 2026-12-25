@@ -72,12 +72,13 @@ def collect_results(
     if not input_path.is_dir():
         raise NothingToCollectError(f"input directory not found: {input_path}")
 
-    # Discover scanner result directories that hold at least one file
-    scanner_dirs = [
-        d for d in _discover_scanner_dirs(input_path)
-        if any(f.is_file() for f in d.iterdir())
-    ]
-    if not scanner_dirs:
+    # Discover scanner result directories
+    scanner_dirs = _discover_scanner_dirs(input_path)
+    empty = sorted(
+        _extract_scanner_name(d) for d in scanner_dirs
+        if not any(f.is_file() for f in d.iterdir())
+    )
+    if len(empty) == len(scanner_dirs):
         # ``argus collect`` is for the CI-matrix layout where each
         # scanner writes to its own ``argus-results-<scanner>/`` dir
         # before they're merged. If the input looks like a local
@@ -104,6 +105,8 @@ def collect_results(
         len(scanner_dirs),
         [d.name for d in scanner_dirs],
     )
+    if empty:
+        logger.warning("no result files from %s", ", ".join(empty))
 
     # Prepare output
     output_path.mkdir(parents=True, exist_ok=True)
