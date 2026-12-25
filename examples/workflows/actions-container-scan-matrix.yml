@@ -66,10 +66,14 @@ jobs:
           config_file: container-config.yml
 
       - name: Display scan matrix
+        # Config values go through env, so the shell never reads them as code.
+        env:
+          CONTAINER_COUNT: ${{ steps.parse.outputs.container_count }}
+          SCAN_MATRIX: ${{ steps.parse.outputs.scan_matrix }}
         run: |
-          echo "📦 Containers to scan: ${{ steps.parse.outputs.container_count }}"
+          echo "📦 Containers to scan: $CONTAINER_COUNT"
           echo "🔍 Scan matrix:"
-          echo '${{ steps.parse.outputs.scan_matrix }}' | jq '.'
+          printf '%s\n' "$SCAN_MATRIX" | jq '.'
 
   # ============================================
   # Parallel container scanning

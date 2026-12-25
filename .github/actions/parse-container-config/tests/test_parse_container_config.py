@@ -26,6 +26,7 @@ from parse_container_config import (
     build_image_reference,
     expand_env_vars,
     expand_env_vars_in_object,
+    main,
 )
 from sanitize_name import sanitize_container_name
 
@@ -786,3 +787,33 @@ class TestSanitizeNamesCLI:
         with pytest.raises(SystemExit) as exc_info:
             sanitize_name.main()
         assert exc_info.value.code == 1
+
+
+class TestMain:
+    """Tests for what main() logs."""
+
+    @pytest.fixture
+    def run(self, tmp_path, monkeypatch):
+        def run(container):
+            (tmp_path / 'config.json').write_text(
+                json.dumps({'containers': [container]}), encoding='utf-8',
+            )
+            monkeypatch.setenv('CONFIG_FILE', str(tmp_path / 'config.json'))
+            monkeypatch.setenv('SCHEMA_FILE', str(SCHEMA_PATH))
+            monkeypatch.setenv('GITHUB_OUTPUT', str(tmp_path / 'output'))
+            with pytest.raises(SystemExit) as exit_info:
+                main()
+            return exit_info.value.code
+        return run
+
+    def test_image_is_logged_on_one_line(self, run, capsys):
+        assert run({'name': 'app', 'image': 'one\ntwo'}) == 0
+        assert 'app: one\\ntwo' in capsys.readouterr().out
+
+    @pytest.mark.parametrize(('field', 'value'), [
+        ('scanners', ['one\ntwo']),
+        ('fail_on_severity', 'one\ntwo'),
+    ])
+    def test_wrong_value_is_logged_on_one_line(self, run, capsys, field, value):
+        assert run({'name': 'app', 'image': 'app:1', field: value}) == 1
+        assert "'one\\ntwo' is not valid" in capsys.readouterr().err

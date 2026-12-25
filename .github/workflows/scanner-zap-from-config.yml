@@ -130,21 +130,21 @@ jobs:
       - name: Run scan
         run: |
           # Build argus scan zap command based on matrix config
-          ARGUS_CMD="python -P -m argus scan zap"
+          ARGUS_CMD=(python -P -m argus scan zap)
 
           if [ -n "$TARGET_URL" ]; then
-            ARGUS_CMD="$ARGUS_CMD --target $TARGET_URL"
+            ARGUS_CMD+=("--target=$TARGET_URL")
           elif [ -n "$APP_IMAGE_REF" ]; then
-            ARGUS_CMD="$ARGUS_CMD --image $APP_IMAGE_REF"
+            ARGUS_CMD+=("--image=$APP_IMAGE_REF")
           fi
 
-          ARGUS_CMD="$ARGUS_CMD --scan-type $SCAN_TYPE"
-          ARGUS_CMD="$ARGUS_CMD --severity-threshold $SEVERITY_THRESHOLD"
-          ARGUS_CMD="$ARGUS_CMD --format terminal --format sarif --format json"
-          ARGUS_CMD="$ARGUS_CMD --output-dir ./argus-results"
-          ARGUS_CMD="$ARGUS_CMD --verbose"
+          ARGUS_CMD+=("--scan-type=$SCAN_TYPE")
+          ARGUS_CMD+=("--severity-threshold=$SEVERITY_THRESHOLD")
+          ARGUS_CMD+=(--format terminal --format sarif --format json)
+          ARGUS_CMD+=(--output-dir ./argus-results)
+          ARGUS_CMD+=(--verbose)
 
-          eval "$ARGUS_CMD"
+          "${ARGUS_CMD[@]}"
         env:
           TARGET_URL: ${{ matrix.target_url }}
           APP_IMAGE_REF: ${{ matrix.image }}

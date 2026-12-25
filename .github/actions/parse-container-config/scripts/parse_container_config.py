@@ -126,17 +126,22 @@ def validate_config_structure(config: dict, schema: dict) -> None:
                 valid_scanners = {'trivy', 'grype', 'syft'}
                 for scanner in scanners:
                     if scanner not in valid_scanners:
-                        errors.append(f"containers[{i}].scanners: '{scanner}' is not valid")
+                        errors.append(f"containers[{i}].scanners: '{one_line(scanner)}' is not valid")
 
         # Validate optional fail_on_severity
         if 'fail_on_severity' in container:
             severity = container['fail_on_severity']
             valid_severities = {'low', 'medium', 'high', 'critical', 'none'}
             if severity not in valid_severities:
-                errors.append(f"containers[{i}].fail_on_severity: '{severity}' is not valid")
+                errors.append(f"containers[{i}].fail_on_severity: '{one_line(severity)}' is not valid")
 
     if errors:
         raise ValueError("Config validation failed:\n  - " + "\n  - ".join(errors))
+
+
+def one_line(value) -> str:
+    """A config value on one line of the job log."""
+    return str(value).replace('\r', '\\r').replace('\n', '\\n')
 
 
 def build_image_reference(image, registry_host: str = 'docker.io') -> str:
@@ -295,11 +300,13 @@ def main():
         # Log matrix entries for visibility
         print("\nSequential matrix (matrix):")
         for i, entry in enumerate(matrix['include']):
-            print(f"  [{i + 1}] {entry['name']}: {entry['image']} (scanners: {entry['scanners']})")
+            print(f"  [{i + 1}] {entry['name']}: {one_line(entry['image'])} "
+                  f"(scanners: {one_line(entry['scanners'])})")
 
         print("\nParallel matrix (scan_matrix):")
         for i, entry in enumerate(scan_matrix['include']):
-            print(f"  [{i + 1}] {entry['name']} + {entry['scanner']}: {entry['image']}")
+            print(f"  [{i + 1}] {entry['name']} + {one_line(entry['scanner'])}: "
+                  f"{one_line(entry['image'])}")
 
         # Set GitHub Actions output
         github_output = os.environ.get('GITHUB_OUTPUT')

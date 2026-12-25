@@ -112,7 +112,7 @@ runs:
         if [ -n "$MATRIX" ] && [ "$MATRIX" != "{}" ] && [ "$MATRIX" != '{"include":[]}' ]; then
           echo "has_containers=true" >> $GITHUB_OUTPUT
           # Count containers using python
-          COUNT=$(python3 -I -c "import json; print(len(json.loads('$MATRIX')['include']))")
+          COUNT=$(printf '%s' "$MATRIX" | python3 -I -c "import json, sys; print(len(json.load(sys.stdin)['include']))")
           echo "container_count=$COUNT" >> $GITHUB_OUTPUT
           echo "✅ Found $COUNT container(s) to scan"
         else
