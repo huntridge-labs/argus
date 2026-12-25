@@ -77,10 +77,11 @@ class TestGrypeParseResults:
         findings, _coverage = GrypeScanner().parse_results(f)
         assert findings == []
 
-    def test_malformed_json_returns_empty(self, tmp_path):
+    def test_malformed_json_raises(self, tmp_path):
         f = tmp_path / "bad.json"
         f.write_text("{not json")
-        assert GrypeScanner().parse_results(f) == []
+        with pytest.raises(ValueError):
+            GrypeScanner().parse_results(f)
 
 
 class TestGrypeScanNoSbom:
