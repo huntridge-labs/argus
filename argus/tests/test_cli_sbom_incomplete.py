@@ -61,7 +61,7 @@ def _run_scan(tmp_path, monkeypatch, summaries, threshold=None, fail_on_scanner_
     monkeypatch.setattr("argus.audit.finalize_manifest", lambda *a, **kw: None)
     (tmp_path / "argus.yml").write_text('version: "1.0"\n')
     args = argparse.Namespace(
-        command="scan", scanner=None, path=".", config=str(tmp_path / "argus.yml"),
+        command="scan", scanner_names=[], path=".", config=str(tmp_path / "argus.yml"),
         formats=None, severity_threshold=None, output_dir=str(tmp_path / "out"),
         list=False, verbose=False, exclude="", no_default_excludes=False,
         dry_run=False, fail_fast=False, timeout=None, no_parallel=False,

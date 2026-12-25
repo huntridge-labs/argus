@@ -373,7 +373,7 @@ class TestCliRejectsUnknownScanner:
 
         monkeypatch.chdir(tmp_path)
         args = _container_args(scanners="bogusscanner")
-        args.scanner = "container"
+        args.scanner_names = ["container"]
         args.command = "scan"
 
         exit_code = cmd_scan(args)

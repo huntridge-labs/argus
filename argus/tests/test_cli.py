@@ -25,7 +25,7 @@ class TestScanSubcommand:
         parser = build_parser()
         args = parser.parse_args(["scan"])
         assert args.command == "scan"
-        assert args.scanner is None
+        assert args.scanner_names == []
         assert args.path is None  # per-scanner path: applies unless --path is given
         assert args.config is None
         assert args.output_dir is None
@@ -38,7 +38,7 @@ class TestScanSubcommand:
     def test_scan_with_scanner_name(self):
         parser = build_parser()
         args = parser.parse_args(["scan", "bandit"])
-        assert args.scanner == "bandit"
+        assert args.scanner_names == ["bandit"]
 
     def test_scan_with_path(self):
         parser = build_parser()
@@ -248,7 +248,7 @@ class TestHiddenEasterEgg:
 def _make_scan_args(**overrides) -> argparse.Namespace:
     """Build a Namespace with all attributes expected by cmd_scan."""
     defaults = {
-        "scanner": None,
+        "scanner_names": [],
         "path": ".",
         "config": None,
         "output_dir": None,
@@ -285,7 +285,7 @@ class TestCmdScan:
             "argus.scanners.SCANNER_REGISTRY",
             {"bandit": object, "gitleaks": object},
         )
-        args = _make_scan_args(scanner="nonexistent")
+        args = _make_scan_args(scanner_names=["nonexistent"])
         result = cmd_scan(args)
 
         assert result == EXIT_ERROR
@@ -306,7 +306,7 @@ class TestCmdScan:
             "    - image: myapp:latest\n"
             "      dockerfile: Dockerfile\n"
         )
-        args = _make_scan_args(scanner="container", config=str(config_file))
+        args = _make_scan_args(scanner_names=["container"], config=str(config_file))
 
         loaded = _load_container_config(args)
         # Config-only invocation now resolves real targets without flags.
@@ -323,7 +323,7 @@ class TestCmdScan:
             "containers:\n  images:\n    - image: stale:1.0\n"
         )
         args = _make_scan_args(
-            scanner="container", config=str(config_file), images=["fresh:2.0"],
+            scanner_names=["container"], config=str(config_file), images=["fresh:2.0"],
         )
 
         loaded = _load_container_config(args)
@@ -341,7 +341,7 @@ class TestCmdScan:
             "  search_paths:\n    - docker/\n"
         )
         args = _make_scan_args(
-            scanner="container", config=str(config_file), discover=".",
+            scanner_names=["container"], config=str(config_file), discover=".",
         )
 
         loaded = _load_container_config(args)
@@ -355,7 +355,7 @@ class TestCmdScan:
 
         config_file = tmp_path / "argus.yml"
         config_file.write_text("containers: not-a-mapping\n")
-        args = _make_scan_args(scanner="container", config=str(config_file))
+        args = _make_scan_args(scanner_names=["container"], config=str(config_file))
 
         with pytest.raises(ValueError) as excinfo:
             _load_container_config(args)
@@ -375,7 +375,7 @@ class TestCmdScan:
 
         config_file = tmp_path / "argus.yml"
         config_file.write_text("containers: {}\n")
-        args = _make_scan_args(scanner="container", config=str(config_file))
+        args = _make_scan_args(scanner_names=["container"], config=str(config_file))
 
         rc = cmd_scan(args)
         err = capsys.readouterr().err
@@ -394,7 +394,7 @@ class TestCmdScan:
 
         config_file = tmp_path / "argus.yml"
         config_file.write_text("containers: [{")  # incomplete
-        args = _make_scan_args(scanner="container", config=str(config_file))
+        args = _make_scan_args(scanner_names=["container"], config=str(config_file))
 
         with pytest.raises(ValueError) as excinfo:
             _load_container_config(args)
@@ -420,7 +420,7 @@ class TestCmdScan:
         # Run from inside tmp_path so argus.yml resolves relative to cwd —
         # no --config flag, no --image, no --discover.
         monkeypatch.chdir(tmp_path)
-        args = _make_scan_args(scanner="container")
+        args = _make_scan_args(scanner_names=["container"])
 
         loaded = _load_container_config(args)
         assert _container_config_has_targets(loaded) is True
@@ -1723,7 +1723,7 @@ class TestSbomBatchResilience:
         monkeypatch.setattr("argus.audit.finalize_manifest", lambda *a, **kw: None)
 
         args = argparse.Namespace(
-            command="scan", scanner=None, path=".", config=str(tmp_path / "argus.yml"),
+            command="scan", scanner_names=[], path=".", config=str(tmp_path / "argus.yml"),
             formats=None, severity_threshold=None, output_dir=str(tmp_path / "out"),
             list=False, verbose=False, exclude="", no_default_excludes=False,
             dry_run=False, fail_fast=False, timeout=None, no_parallel=False,
@@ -1786,7 +1786,7 @@ class TestSbomBatchResilience:
         monkeypatch.setattr("argus.audit.finalize_manifest", lambda *a, **kw: None)
 
         args = argparse.Namespace(
-            command="scan", scanner=None, path=".", config=str(tmp_path / "argus.yml"),
+            command="scan", scanner_names=[], path=".", config=str(tmp_path / "argus.yml"),
             formats=None, severity_threshold=None, output_dir=str(tmp_path / "out"),
             list=False, verbose=False, exclude="", no_default_excludes=False,
             dry_run=False, fail_fast=False, timeout=None, no_parallel=False,
@@ -1825,7 +1825,7 @@ class TestDryRun:
 
         args = argparse.Namespace(
             command="scan",
-            scanner=None,
+            scanner_names=[],
             path=str(tmp_path),
             config="argus.yml",
             formats=None,

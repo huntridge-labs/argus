@@ -1,6 +1,6 @@
 # Argus CLI Reference (v1.17.2)
 
-> Auto-generated from argparse definitions on 2026-12-24.
+> Auto-generated from argparse definitions on 2026-12-25.
 > Do not edit manually — run `python -m scripts.ci.gen_cli_docs` to regenerate.
 
 Argus Security Scanner — comprehensive security scanning for your codebase
@@ -60,7 +60,8 @@ Run one or more security scanners and generate results.
 
 For source code scanning:
   argus scan                    # all enabled scanners
-  argus scan bandit             # specific scanner
+  argus scan bandit             # one scanner
+  argus scan bandit gitleaks    # several scanners
 
 For container image scanning:
   argus scan container --image nginx:latest
@@ -84,12 +85,12 @@ argus scan [-h] [--no-update-check] [--path PATH] [--config CONFIG]
                   [--vex PATH] [--target URL] [--port PORT] [--env KEY=VALUE]
                   [--scan-type {baseline,full}]
                   [--startup-timeout STARTUP_TIMEOUT]
-                  [scanner]
+                  [scanner ...]
 ```
 
 **Arguments:**
 
-- `scanner` — Specific scanner to run (omit to run all enabled scanners). Use 'container' with --discover or --image for container scanning.
+- `scanner` — Scanners to run (omit to run all enabled scanners). Use 'container' with --discover or --image for container scanning.
 
 **Options:**
 
@@ -372,8 +373,8 @@ argus view [-h] [--no-update-check] [--path PATH]
 
 **Arguments:**
 
-- `interface_or_path` — Either an interface keyword (terminal | browser) or a results path. If a path is given here without an interface keyword, the interface defaults to terminal.
-- `path_arg` — Results directory or argus-results.json path when the first positional is an interface keyword (default: ./argus-results/)
+- `INTERFACE|PATH` — Either an interface keyword (terminal | browser) or a results path. If a path is given here without an interface keyword, the interface defaults to terminal.
+- `PATH` — Results directory or argus-results.json path when the first positional is an interface keyword (default: ./argus-results/)
 
 **Options:**
 
