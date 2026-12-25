@@ -8,6 +8,8 @@ subsections, and CVE tables.
 from pathlib import Path
 from typing import Any, Optional
 
+from argus.core.redact import redact_high_risk_patterns
+
 from argus.core.models import Finding, Severity
 
 
@@ -79,7 +81,14 @@ class ContainerMarkdownReporter:
             "<details><summary>\U0001f433 Container Security Scan</summary>"
         )
         lines.append("")
-        lines.append("**Status:** \u2705 Completed")
+        unfinished = [r.name for r in summary.results if not self._finished(r)]
+        if unfinished:
+            lines.append(
+                "**Status:** \u26a0\ufe0f INCOMPLETE. This is not a clean result. "
+                f"Did not finish: {', '.join(unfinished)}"
+            )
+        else:
+            lines.append("**Status:** \u2705 Completed")
         lines.append("")
 
         lines.extend(self._build_combined_summary(summary))
@@ -299,6 +308,10 @@ class ContainerMarkdownReporter:
         lines.append("")
         lines.append(f"**Image:** `{result.image_ref}`")
 
+        for tool, why in (getattr(result, "scanner_errors", None) or {}).items():
+            why = " ".join(redact_high_risk_patterns(str(why)).split())[:400]
+            lines.append(f"**{tool} did not finish:** {why}")
+
         digest = getattr(result, "digest", "")
         if digest:
             lines.append(f"**Digest:** `{digest}`")
@@ -327,6 +340,10 @@ class ContainerMarkdownReporter:
         lines.append("")
 
         # Trivy subsection
+        did_not_run = {
+            *(getattr(result, "scanner_errors", None) or {}),
+            *(getattr(result, "degraded", None) or {}),
+        }
         trivy_findings = getattr(result, "trivy_findings", None)
         if trivy_findings is not None:
             lines.extend(
@@ -334,6 +351,7 @@ class ContainerMarkdownReporter:
                     scanner_name="Trivy",
                     icon="\U0001f537",
                     findings=trivy_findings,
+                    ran="trivy" not in did_not_run,
                 )
             )
 
@@ -345,6 +363,7 @@ class ContainerMarkdownReporter:
                     scanner_name="Grype",
                     icon="\u2693",
                     findings=grype_findings,
+                    ran="grype" not in did_not_run,
                 )
             )
 
@@ -400,6 +419,7 @@ class ContainerMarkdownReporter:
         scanner_name: str,
         icon: str,
         findings: list[Finding],
+        ran: bool = True,
     ) -> list[str]:
         """Collapsible subsection for one scanner's findings."""
         lines: list[str] = []
@@ -412,7 +432,12 @@ class ContainerMarkdownReporter:
         )
         lines.append("")
 
-        if not findings:
+        if not findings and not ran:
+            lines.append(
+                f"\u26a0\ufe0f {scanner_name} did not finish. "
+                "This is not a clean result."
+            )
+        elif not findings:
             lines.append(
                 f"\u2705 No vulnerabilities detected by {scanner_name}"
             )
@@ -480,9 +505,20 @@ class ContainerMarkdownReporter:
             return "\U0001f6a8"
         if getattr(result, "high_count", 0) > 0:
             return "\u26a0\ufe0f"
+        if getattr(result, "scanner_errors", None):
+            return "\u26a0\ufe0f"
         if getattr(result, "total_count", 0) > 0:
             return "\U0001f7e1"
         return "\u2705"
+
+    @staticmethod
+    def _finished(result: Any) -> bool:
+        """False when the build, the scan, or one of its tools failed."""
+        return bool(
+            getattr(result, "build_success", True)
+            and not getattr(result, "scan_error", "")
+            and not getattr(result, "scanner_errors", None)
+        )
 
     @staticmethod
     def _result_status_label(result: Any) -> str:
@@ -491,4 +527,7 @@ class ContainerMarkdownReporter:
             return "\u274c Build failed"
         if getattr(result, "scan_error", ""):
             return "\u26a0\ufe0f Scan error"
+        errors = getattr(result, "scanner_errors", None)
+        if errors:
+            return f"\u26a0\ufe0f Did not finish: {', '.join(errors)}"
         return "\u2705"

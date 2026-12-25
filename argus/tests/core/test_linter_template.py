@@ -326,8 +326,7 @@ class TestFileDiscoveryScanner:
         assert "boom" in result.metadata["execution_failure_reason"]
 
     def test_findings_returncode_does_not_mark_failed(self, tmp_path):
-        # Default accept_returncodes is (0, 1) — exit 1 with output is
-        # the "lint findings present" happy path.
+        # Exit 1 with output is the "lint findings present" happy path.
         (tmp_path / "a.txt").write_text("x")
 
         def fake_which(b):

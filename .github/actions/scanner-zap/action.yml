@@ -116,7 +116,7 @@ outputs:
     description: 'Number of informational findings'
     value: ${{ steps.scan.outputs.info_count }}
   scan_status:
-    description: 'Overall scan status (passed or failed)'
+    description: 'Overall scan status (passed, failed, or incomplete when a target was not scanned)'
     value: ${{ steps.scan.outputs.scan_status }}
 
 runs:
@@ -216,6 +216,9 @@ runs:
         if [ "$SCAN_EXIT" -ne 0 ]; then
           echo "scan_status=failed" >> "$GITHUB_OUTPUT"
           exit $SCAN_EXIT
+        elif [ -f zap-reports/dast-scan.json ] && [ "$(jq -r '.outcome // empty' zap-reports/dast-scan.json)" = "incomplete" ]; then
+          echo "scan_status=incomplete" >> "$GITHUB_OUTPUT"
+          echo "::warning title=ZAP::A target was not scanned, so this is not a clean result"
         else
           echo "scan_status=passed" >> "$GITHUB_OUTPUT"
         fi

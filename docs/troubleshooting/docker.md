@@ -234,7 +234,7 @@ argus scan --no-cache # skip the cache mount for one run
 
 ## Scanner didn't run or produced no output
 
-Scanners finish with `produced no output files`, and the run shows zero findings, so you can't tell clean code from a pipeline that didn't run. The terminal reporter says `Status: PASS (degraded — N did not run, M unparsable)` when this happens.
+Scanners finish with `produced no output files`, and the run shows zero findings, so you can't tell clean code from a pipeline that didn't run. The last line of the scan reads `Status: INCOMPLETE` and names the scanners.
 
 Each scanner's `metadata` in `argus-results.json` shows which case you're in:
 
@@ -246,6 +246,8 @@ Each scanner's `metadata` in `argus-results.json` shows which case you're in:
 argus scan --verbose
 jq '.results[] | select(.metadata.execution_failed == true)' ./argus-results/argus-results.json
 ```
+
+`argus-results.json` also has `"outcome": "incomplete"` at the top level.
 
 **Make CI fail on it:** by default the exit code reflects only the severity threshold, which a zero-finding run always passes. Add `--fail-on-scanner-error` to treat `execution_failed` and `parse_failed` as failures.
 

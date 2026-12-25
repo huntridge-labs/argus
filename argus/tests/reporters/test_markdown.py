@@ -166,7 +166,7 @@ class TestMarkdownReporterScannerHealth:
         content = reporter.report(summary, tmp_output_dir).read_text()
         assert "## Scanner Health" in content
         assert "1 scanner(s) did not run cleanly" in content
-        assert "phase `terraform-validate` failed" in content
+        assert "phase 'terraform-validate' failed" in content
         assert "image pull failed" in content
 
     def test_scanner_health_lists_parse_failure(self, tmp_output_dir):

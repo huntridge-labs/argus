@@ -120,9 +120,9 @@ class TestTerminalReporter:
         assert "opengrep" in output
         # The CTA still points at --fail-on-scanner-error for CI gating.
         assert "--fail-on-scanner-error" in output
-        # PASS status still renders below — execution failure is a
-        # separate signal from threshold compliance.
-        assert "PASS" in output
+        # The last line names them again, and never says PASS.
+        assert "Status: INCOMPLETE (did not run cleanly: bandit, opengrep)" in output
+        assert "PASS" not in output
 
     def test_report_suppresses_cta_when_fail_on_scanner_error_set(self, capsys):
         """When the user has already passed --fail-on-scanner-error, don't
@@ -191,14 +191,12 @@ class TestTerminalReporter:
         output = capsys.readouterr().out
         assert "produced no output" not in output
 
-    def test_report_status_pass_degraded_when_any_scanner_failed(self, capsys):
+    def test_report_status_incomplete_when_any_scanner_failed(self, capsys):
         """Regression: when one scanner fails to execute but the rest
         are clean against threshold, the status line previously read
         ``Status: PASS`` — directly contradicting the warning row above
-        it. Status must annotate ``(degraded — some scanners did not
-        run)`` so a quick scroll to the bottom doesn't lie. The
-        ``passed`` boolean stays True (threshold-only); the degraded
-        label is purely a UX cue."""
+        it. A quick scroll to the bottom must not lie. The ``passed``
+        boolean stays True, because CI jobs gate on it."""
         reporter = TerminalReporter()
         summary = ScanSummary(
             results=[
@@ -214,13 +212,8 @@ class TestTerminalReporter:
         output = capsys.readouterr().out
         # The threshold check still passes — that's the contract.
         assert summary.passed is True
-        # But the displayed status must call out the degraded run so
-        # the user doesn't read "Warning: ..." then "PASS" and shrug.
-        assert "Status: PASS (degraded" in output
-        # And the plain "Status: PASS" string must not appear *as a
-        # standalone status line* — only as part of the degraded label.
-        # We assert the plain newline-bounded form is absent:
-        assert "\nStatus: PASS\n" not in output
+        assert "Status: INCOMPLETE (did not run cleanly: bandit)" in output
+        assert "PASS" not in output
 
     def test_report_status_pass_clean_when_no_failures(self, capsys):
         """Clean runs must still show the unqualified ``Status: PASS``."""
@@ -228,16 +221,15 @@ class TestTerminalReporter:
         summary = _make_summary(threshold=None)
         reporter.report(summary)
         output = capsys.readouterr().out
-        # Clean PASS is the default rendering — no degraded suffix.
-        assert "Status: PASS" in output
-        assert "degraded" not in output
+        assert "Status: PASS\n" in output
+        assert "INCOMPLETE" not in output
 
     def test_report_parse_failed_renders_distinctly_from_execution_failed(self, capsys):
         """A scanner that produced output but couldn't be parsed is a
         third state — not the same as 'didn't run'. The reporter
         renders parse failures in their own warning block so the user
-        can tell them apart, and the degraded status label counts
-        them separately."""
+        can tell them apart, and the status line lists them
+        separately."""
         reporter = TerminalReporter()
         summary = ScanSummary(
             results=[
@@ -261,15 +253,13 @@ class TestTerminalReporter:
         assert "could not be parsed" in output
         assert "osv" in output
         assert "JSONDecodeError" in output
-        # Distinct degraded label — separates execution failures from
-        # parse failures so the user understands which kind happened.
-        assert "Status: PASS (degraded — 1 unparsable)" in output
+        assert "Status: INCOMPLETE (unreadable output: osv)" in output
         # Must not be miscategorized as an execution failure.
         assert "did not run cleanly" not in output
 
     def test_report_status_label_lists_both_kinds_when_both_present(self, capsys):
-        """Mixed-failure runs label the degraded status with both
-        counts so the user knows the breakdown without scrolling up."""
+        """Mixed-failure runs name both kinds on the status line, so
+        the user knows the breakdown without scrolling up."""
         reporter = TerminalReporter()
         summary = ScanSummary(
             results=[
@@ -293,11 +283,14 @@ class TestTerminalReporter:
         reporter.report(summary)
         output = capsys.readouterr().out
 
-        assert "Status: PASS (degraded — 1 did not run, 1 unparsable)" in output
+        assert (
+            "Status: INCOMPLETE (did not run cleanly: bandit; unreadable output: osv)"
+            in output
+        )
 
     def test_report_status_fail_takes_priority_over_degraded(self, capsys):
         """If findings exceed the threshold, the run is FAIL — not
-        a degraded PASS — even when other scanners failed to execute.
+        INCOMPLETE — even when other scanners failed to execute.
         Threshold violations dominate the exit policy."""
         reporter = TerminalReporter()
         summary = ScanSummary(
@@ -316,8 +309,7 @@ class TestTerminalReporter:
         reporter.report(summary)
         output = capsys.readouterr().out
         assert "FAIL" in output
-        # Don't display PASS at all when the run is FAIL — even with
-        # an executed-but-degraded scanner mixed in.
+        # Don't display PASS at all when the run is FAIL.
         assert "Status: PASS" not in output
 
     def test_report_empty_results(self, capsys):
@@ -374,11 +366,7 @@ class TestTerminalReporterPartialFailure:
         assert "lint-terraform" in output
         assert "phase 'terraform-validate' failed" in output
         assert "image pull failed" in output
-        # PASS status because no findings exceeded the threshold —
-        # partial failure is a separate signal and is reflected in
-        # the degraded label alongside the count.
-        assert "PASS (degraded" in output
-        assert "1 partial" in output
+        assert "Status: INCOMPLETE (did not run cleanly: lint-terraform)" in output
 
     def test_report_partial_failed_phase_without_error_message(self, capsys):
         # ``phase.error`` can legitimately be None (the phase recorded
@@ -405,10 +393,6 @@ class TestTerminalReporterPartialFailure:
         assert "no reason recorded" in output
 
     def test_report_combines_partial_and_exec_failure_in_status_line(self, capsys):
-        # When both categories are present the degraded label includes
-        # both counts separated by a comma. Exercises the
-        # ``parts.append(...)`` branch for partial_failed inside the
-        # status-label assembly.
         reporter = TerminalReporter()
         summary = ScanSummary(
             results=[
@@ -435,6 +419,5 @@ class TestTerminalReporterPartialFailure:
         reporter.report(summary)
         output = capsys.readouterr().out
 
-        assert "PASS (degraded" in output
-        assert "1 did not run" in output
-        assert "1 partial" in output
+        assert "2 scanner(s) did not run cleanly" in output
+        assert "Status: INCOMPLETE (did not run cleanly: bandit, lint-terraform)" in output

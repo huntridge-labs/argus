@@ -118,9 +118,6 @@ class ShellcheckLinter(FileDiscoveryScanner):
     # shebang-only scripts are also covered.
     file_glob = tuple(f"*{ext}" for ext in SHELL_EXTENSIONS)
 
-    # shellcheck: 0 = clean, 1 = findings (happy path); we accept both.
-    accept_returncodes = (0, 1)
-
     def is_available(self) -> bool:
         return shutil.which("shellcheck") is not None
 

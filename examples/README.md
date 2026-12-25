@@ -164,7 +164,7 @@ argus scan
 1. **`--format markdown`** produces `argus-summary.md` -- a human-readable summary of all findings.
 2. **Your CI posts that file as a PR/MR comment** using the platform's native API (GitHub Script, GitLab Notes API, Azure DevOps Threads API, etc.).
 3. **`--format sarif`** produces `argus-results.sarif` -- upload it to the platform's security dashboard (GitHub Code Security, GitLab SAST, Jenkins Warnings NG).
-4. **`--output-vars`** produces a `counts.env` file with `key=value` lines (`critical_count=0`, `high_count=2`, etc.) that you source into CI output variables for downstream decisions.
+4. **`--output-vars`** produces a `counts.env` file with `key=value` lines (`critical_count=0`, `high_count=2`, etc.) that you source into CI output variables for downstream decisions. Check `outcome`, not only `passed`: it is `pass`, `fail`, or `incomplete` when a scanner did not run.
 
 ### Quick Start by Platform
 

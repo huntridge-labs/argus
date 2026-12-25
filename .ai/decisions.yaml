@@ -2887,6 +2887,15 @@ decisions:
         unreadable case. argus/tests/test_container_no_silent_pass.py sweeps every
         selection against a toolless host and asserts each records a failure, plus the
         converse: a scan that did run stays clean.
+      - ScanSummary.outcome (pass, fail, incomplete) is the word every report shows:
+        terminal, markdown, SARIF, argus-results.json, MCP and --output-vars. It is
+        incomplete when a scanner did not run, its output could not be read, a phase
+        failed, or it skipped packages (ADR-492). `passed` and the exit code do not
+        change for a scanner that did not run, because CI jobs gate on them.
+      - A file-based linter that exits non-zero with nothing on stdout did not run
+        (FileDiscoveryScanner.accept_returncodes defaults to 0 only). `docker run`
+        exits 1 when it can't reach the daemon, which read as "clean" for hadolint
+        and shellcheck.
       - ContainerEngine validates the selection once in run(), before the target loop.
         Inside _process_target the ValueError is swallowed by the broad `except
         Exception` and rewritten to a generic "Scan failed for <ref>", discarding the

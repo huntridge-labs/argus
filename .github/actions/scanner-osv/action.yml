@@ -79,7 +79,7 @@ outputs:
     description: 'Total number of vulnerability findings'
     value: ${{ steps.scan.outputs.total_count }}
   scan_status:
-    description: 'Overall scan status (clean or vulnerable)'
+    description: 'Overall scan status (clean, vulnerable, or incomplete when a tool did not run)'
     value: ${{ steps.scan.outputs.scan_status }}
 
 runs:
@@ -140,10 +140,12 @@ runs:
         # Forward counts to GitHub Actions outputs
         [ -f osv-reports/counts.env ] && cat osv-reports/counts.env >> "$GITHUB_OUTPUT"
 
-        # Derive scan_status from passed flag
+        # Derive scan_status from the outcome and passed flags
         if [ -f osv-reports/counts.env ]; then
           PASSED=$(grep '^passed=' osv-reports/counts.env | cut -d= -f2)
-          if [ "$PASSED" = "true" ]; then
+          if grep -q '^outcome=incomplete$' osv-reports/counts.env; then
+            echo "scan_status=incomplete" >> "$GITHUB_OUTPUT"
+          elif [ "$PASSED" = "true" ]; then
             echo "scan_status=clean" >> "$GITHUB_OUTPUT"
           else
             echo "scan_status=vulnerable" >> "$GITHUB_OUTPUT"

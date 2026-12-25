@@ -608,6 +608,8 @@ def _summarize_results(results_data: dict) -> dict[str, Any]:
     """
     summary: dict[str, Any] = {
         "passed": results_data.get("passed"),
+        # None for results written before Argus recorded an outcome.
+        "outcome": results_data.get("outcome"),
         "failed_scanners": results_data.get("failed_scanners", []),
         "severity_threshold": results_data.get("severity_threshold"),
         "scanner_severity_thresholds": results_data.get("scanner_severity_thresholds") or {},
@@ -1048,7 +1050,8 @@ async def security_review() -> str:
         "3. For each top finding, call argus_explain_finding with the\n"
         "   finding id and scanner; report the remediation guidance.\n"
         "4. Summarize the overall posture: total counts by severity,\n"
-        "   whether the scan passed the threshold, and which scanners\n"
+        "   the outcome (\"incomplete\" means a scanner did not run, so it is\n"
+        "   not a clean result), and which scanners\n"
         "   produced the most findings.\n"
         "5. Recommend any uninstalled scanners that would add coverage\n"
         "   based on the detected signals (use argus_list_scanners)."

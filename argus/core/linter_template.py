@@ -198,10 +198,12 @@ class FileDiscoveryScanner:
     binary: str = ""  # the local binary name; set so the base can shutil.which it
 
     # --- subprocess behavior knobs ---
-    accept_returncodes: tuple[int, ...] = (0, 1)
-    """Exit codes treated as success. Most linters: 0 (clean) and 1
-    (findings). Override per-tool when the convention differs (e.g.,
-    yamllint uses ``> 1`` as the failure threshold)."""
+    accept_returncodes: tuple[int, ...] = (0,)
+    """Exit codes that are fine with nothing on stdout. Only 0 by
+    default: a linter that exits 1 for findings also prints them, and
+    ``docker run`` exits 1 when it can't reach the daemon. Any exit code
+    with output is parsed. Add a code here for a tool that exits non-zero
+    and stays silent when all is well."""
 
     require_stdout_on_failure: bool = True
     """When the exit code is outside ``accept_returncodes`` AND

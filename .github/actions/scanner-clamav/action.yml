@@ -48,7 +48,7 @@ outputs:
     description: 'Number of files scanned'
     value: ${{ steps.scan.outputs.scanned_count }}
   scan_status:
-    description: 'Overall scan status (clean or infected)'
+    description: 'Overall scan status (clean, infected, or incomplete when ClamAV did not finish)'
     value: ${{ steps.scan.outputs.scan_status }}
 
 runs:
@@ -131,6 +131,9 @@ runs:
         if [ "$INFECTED" -gt 0 ]; then
           SCAN_STATUS="infected"
           echo "::warning title=Malware Detected::ClamAV found $INFECTED infected file(s)"
+        elif [ -f clamav-reports/counts.env ] && grep -q '^outcome=incomplete$' clamav-reports/counts.env; then
+          SCAN_STATUS="incomplete"
+          echo "::warning title=ClamAV::ClamAV did not finish, so this is not a clean result"
         fi
 
         echo "scan_status=$SCAN_STATUS" >> "$GITHUB_OUTPUT"
