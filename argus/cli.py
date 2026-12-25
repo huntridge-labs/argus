@@ -3135,6 +3135,11 @@ def _print_dast_terminal(summary) -> None:
     print()
 
 
+def _worst_first(findings) -> list:
+    """The order the DAST reports list findings in."""
+    return sorted(findings, key=lambda f: -f.severity._order)
+
+
 def _write_dast_markdown(summary, output_dir) -> None:
     """Write DAST scan markdown report."""
     from argus.dast.engine import DastScanSummary
@@ -3170,7 +3175,7 @@ def _write_dast_markdown(summary, output_dir) -> None:
         if r.findings:
             lines.append("| Severity | Finding | Location | CWE |")
             lines.append("|----------|---------|----------|-----|")
-            for f in sorted(r.findings, key=lambda x: -x.severity._order):
+            for f in _worst_first(r.findings):
                 sev = f.severity.value.upper()
                 lines.append(f"| {sev} | {f.title} | {f.location or '-'} | {f.cwe or '-'} |")
             lines.append("")
@@ -3206,6 +3211,7 @@ def _write_dast_json(summary, output_dir, threshold=None) -> None:
                 "low_count": r.low_count,
                 "info_count": r.info_count,
                 "errors": row.run_errors,
+                "findings": [f.to_dict() for f in _worst_first(r.findings)],
             }
             for r, row in zip(summary.results, canonical.results)
         ],
