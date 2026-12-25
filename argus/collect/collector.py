@@ -46,6 +46,10 @@ from .merger import (
 logger = logging.getLogger("argus.collect")
 
 
+class NothingToCollectError(ValueError):
+    """The input directory holds no scanner results."""
+
+
 def collect_results(
     input_dir: str | Path,
     output_dir: str | Path = "./argus-audit-package",
@@ -57,17 +61,24 @@ def collect_results(
     ``argus.log`` or ``argus-audit.json``).
 
     Returns the path to the output directory.
+
+    Raises:
+        NothingToCollectError: ``input_dir`` holds no result files. Nothing
+            is written.
     """
     input_path = Path(input_dir)
     output_path = Path(output_dir)
 
     if not input_path.is_dir():
-        logger.error("Input directory not found: %s", input_path)
-        return output_path
+        raise NothingToCollectError(f"input directory not found: {input_path}")
 
     # Discover scanner result directories
     scanner_dirs = _discover_scanner_dirs(input_path)
-    if not scanner_dirs:
+    empty = sorted(
+        _extract_scanner_name(d) for d in scanner_dirs
+        if not any(f.is_file() for f in d.iterdir())
+    )
+    if len(empty) == len(scanner_dirs):
         # ``argus collect`` is for the CI-matrix layout where each
         # scanner writes to its own ``argus-results-<scanner>/`` dir
         # before they're merged. If the input looks like a local
@@ -78,23 +89,24 @@ def collect_results(
             child.is_dir() and (child / "argus-results.json").exists()
             for child in input_path.iterdir()
         ) or (input_path / "latest").is_symlink():
-            logger.warning(
-                "%s looks like a local-layout argus-results/ directory "
-                "(per-run timestamped subdirs). `argus collect` expects "
-                "CI-matrix layout (argus-results-<scanner>/) — point "
-                "it at the artifact root from your CI matrix run, or "
-                "use `argus report` against an individual run dir.",
-                input_path,
+            raise NothingToCollectError(
+                f"nothing to collect in {input_path}: it looks like a "
+                "local-layout argus-results/ directory (per-run timestamped "
+                "subdirs). `argus collect` expects the CI-matrix layout "
+                "(argus-results-<scanner>/). Point it at the artifact root "
+                "from your CI matrix run, or use `argus report` on one run dir."
             )
-        else:
-            logger.warning("No scanner result directories found in %s", input_path)
-        return output_path
+        raise NothingToCollectError(
+            f"nothing to collect in {input_path}: no scanner result files found"
+        )
 
     logger.info(
         "Found %d scanner result dir(s): %s",
         len(scanner_dirs),
         [d.name for d in scanner_dirs],
     )
+    if empty:
+        logger.warning("no result files from %s", ", ".join(empty))
 
     # Prepare output
     output_path.mkdir(parents=True, exist_ok=True)

@@ -4317,6 +4317,7 @@ def _report_issue(
 def cmd_collect(args: argparse.Namespace) -> int:
     """Execute the collect subcommand — merge parallel CI results."""
     from argus.collect import collect_results
+    from argus.collect.collector import NothingToCollectError
     from argus.audit import get_logger
 
     if not Path(args.input_dir).is_dir():
@@ -4333,6 +4334,9 @@ def cmd_collect(args: argparse.Namespace) -> int:
         )
         log.info("Audit package written to %s", output)
         return EXIT_SUCCESS
+    except NothingToCollectError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
     except Exception as exc:
         log.error("Collection failed: %s", exc)
         return EXIT_ERROR
