@@ -98,6 +98,6 @@ jobs:
             pytest argus/tests/test_container_smoke.py -m slow --no-cov -q -k "$KEXPR"
           fi
 
-      - name: No scanners changed
+      - name: No container tests needed
         if: steps.affected.outputs.kexpr == ''
-        run: echo "No scanner modules changed in this PR — container smoke not needed."
+        run: echo "Skipped. No changed scanner in this PR runs in a container."
