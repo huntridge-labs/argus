@@ -229,6 +229,13 @@ When findings exist but below threshold:
 - GitHub check: Pass
 - Findings visible in Security tab
 
+When `argus scan container` or `argus scan zap` could not build, start or scan a target:
+
+- Exit code: `2`, with or without `--fail-on-scanner-error`
+- Workflow status: Failed ❌ (the `scanner-container` and `scanner-zap` actions too)
+- Findings at or above the threshold still exit `1` first
+- Fix the build, image or target named in the log, then run again
+
 ## Best Practices
 
 1. **Start permissive**, then gradually increase strictness

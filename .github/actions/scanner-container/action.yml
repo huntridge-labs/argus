@@ -145,9 +145,10 @@ runs:
           LOW=$(jq '[.results[].low] | add // 0' "$JSON_FILE")
           TOTAL=$(jq '[.results[].total] | add // 0' "$JSON_FILE")
 
-          # Check for build failures (indicates scanner error)
-          BUILD_FAILURES=$(jq '.build_failures // 0' "$JSON_FILE")
-          if [ "$BUILD_FAILURES" -gt 0 ]; then
+          # A target that was not built or scanned is a scanner error,
+          # also when findings made the exit code 1.
+          UNSCANNED=$(jq '.unscanned_targets // .build_failures // 0' "$JSON_FILE")
+          if [ "$UNSCANNED" -gt 0 ]; then
             SCAN_ERROR=true
           fi
         fi

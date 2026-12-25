@@ -541,6 +541,14 @@ class ContainerScanSummary:
         return sum(1 for r in self.results if r.scanner_errors)
 
     @property
+    def unscanned_targets(self) -> int:
+        """Images that were not built, or not fully scanned."""
+        return sum(
+            1 for r in self.results
+            if not r.build_success or r.scan_error or r.scanner_errors
+        )
+
+    @property
     def degraded_scans(self) -> int:
         """Images where a default sub-scanner could not run.
 

@@ -82,6 +82,10 @@ class _ContainerSummary:
         return sum(1 for r in self.results if not r.build_success)
 
     @property
+    def unscanned_targets(self):
+        return self.build_failures
+
+    @property
     def total_count(self):
         return sum(r.total_count for r in self.results)
 
