@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sys
+import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -165,10 +166,26 @@ def validate_config_structure(config: dict, schema: dict) -> None:
             seen[name] = True
 
     if duplicates:
-        errors.append(f"scans: Duplicate scan names found: {', '.join(duplicates)}")
+        errors.append(
+            f"scans: Duplicate scan names found: {one_line(', '.join(duplicates))}"
+        )
 
     if errors:
         raise ValueError("Config validation failed:\n  - " + "\n  - ".join(errors))
+
+
+def one_line(value: Any) -> str:
+    """A config value for the job log, where each line can be a command."""
+    return str(value).replace('\r', '\\r').replace('\n', '\\n')
+
+
+def format_output(name: str, value: Any) -> str:
+    """A ``GITHUB_OUTPUT`` entry that keeps a value with line breaks whole."""
+    value = str(value)
+    if '\n' not in value and '\r' not in value:
+        return f"{name}={value}"
+    delimiter = f"ARGUS_{uuid.uuid4().hex}"
+    return f"{name}<<{delimiter}\n{value}\n{delimiter}"
 
 
 def build_image_reference(image: Any) -> str:
@@ -395,7 +412,7 @@ def main():
         print(groups_json)
 
         for group in result['groups']:
-            print(f"\nMatrix for {group['name']}:")
+            print(f"\nMatrix for {one_line(group['name'])}:")
             print(json.dumps(group['matrix']))
 
         # Set GitHub Actions output
@@ -425,11 +442,14 @@ def main():
             # Output each group's matrix and target settings (for advanced use)
             for index, group in enumerate(result['groups']):
                 outputs.append(f"group_{index}_matrix={json.dumps(group['matrix'])}")
-                outputs.append(f"group_{index}_name={group['name']}")
-                outputs.append(f"group_{index}_description={group['description']}")
-                outputs.append(f"group_{index}_mode={group['target']['mode']}")
-                outputs.append(f"group_{index}_image={group['target']['image']}")
-                outputs.append(f"group_{index}_ports={group['target']['ports']}")
+                for key, value in (
+                    ('name', group['name']),
+                    ('description', group['description']),
+                    ('mode', group['target']['mode']),
+                    ('image', group['target']['image']),
+                    ('ports', group['target']['ports']),
+                ):
+                    outputs.append(format_output(f"group_{index}_{key}", value))
                 outputs.append(f"group_{index}_scan_count={len(group['matrix']['include'])}")
 
             with open(github_output, 'a', encoding='utf-8') as f:
@@ -443,14 +463,15 @@ def main():
         print(f"Config style: {'grouped' if 'scan_groups' in config else 'flat'}")
         print(f"Total groups: {len(result['groups'])}")
         for group in result['groups']:
-            print(f"\n  Group: {group['name']}")
-            print(f"    Mode: {group['target']['mode']}")
+            print(f"\n  Group: {one_line(group['name'])}")
+            print(f"    Mode: {one_line(group['target']['mode'])}")
             if group['target']['image']:
-                print(f"    Image: {group['target']['image']}")
+                print(f"    Image: {one_line(group['target']['image'])}")
             print(f"    Scans: {len(group['matrix']['include'])}")
             for scan in group['matrix']['include']:
                 target = scan.get('api_spec', scan.get('target_url', ''))
-                print(f"      - {scan['name']}: {scan['scan_type']} -> {target}")
+                print(f"      - {one_line(scan['name'])}: "
+                      f"{scan['scan_type']} -> {one_line(target)}")
 
         sys.exit(0)
 

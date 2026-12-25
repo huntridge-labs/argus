@@ -208,5 +208,5 @@ def test_scanner_zap_action_always_passes_the_threshold():
     action = Path(__file__).resolve().parents[2] / ".github/actions/scanner-zap/action.yml"
     steps = yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"]
     script = next(s["run"] for s in steps if "argus scan zap" in s.get("run", ""))
-    assert 'CMD="$CMD --severity-threshold ${FAIL_ON_SEVERITY:-none}"' in script
+    assert 'CMD+=("--severity-threshold=${FAIL_ON_SEVERITY:-none}")' in script
     assert '!= "none"' not in script

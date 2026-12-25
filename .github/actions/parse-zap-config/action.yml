@@ -115,9 +115,9 @@ runs:
         fi
 
         # Ensure has_scans + total_scan_count outputs exist
-        MATRIX=$(grep "^matrix=" "$GITHUB_OUTPUT" | cut -d= -f2- || true)
+        MATRIX=$(grep -m1 "^matrix=" "$GITHUB_OUTPUT" | cut -d= -f2- || true)
         if [ -n "$MATRIX" ] && [ "$MATRIX" != "{}" ] && [ "$MATRIX" != '{"include":[]}' ]; then
-          COUNT=$(python3 -I -c "import json; print(len(json.loads('$MATRIX')['include']))")
+          COUNT=$(printf '%s' "$MATRIX" | python3 -I -c "import json, sys; print(len(json.load(sys.stdin)['include']))")
           echo "has_scans=true" >> "$GITHUB_OUTPUT"
           echo "total_scan_count=$COUNT" >> "$GITHUB_OUTPUT"
           echo "✅ Found $COUNT scan(s) to run"

@@ -71,7 +71,7 @@ inputs:
     required: false
     default: ''
   app_env:
-    description: 'Environment variables for the target container (KEY=VALUE, one per line)'
+    description: 'Environment variables for the target container (KEY=VALUE, one per line; quotes are part of the value)'
     required: false
     default: ''
   startup_timeout:
@@ -152,19 +152,20 @@ runs:
 
         # SDK auto-discovers argus.yml if present; works without one too
         # Build the argus scan zap command
-        CMD="python -P -m argus scan zap"
-        CMD="$CMD --scan-type ${SCAN_TYPE}"
-        CMD="$CMD --format json --format markdown --format sarif"
-        CMD="$CMD --output-dir ./zap-reports --no-timestamp"
+        # An array, so each value is one argument exactly as it was given.
+        CMD=(python -P -m argus scan zap)
+        CMD+=("--scan-type=${SCAN_TYPE}")
+        CMD+=(--format json --format markdown --format sarif)
+        CMD+=(--output-dir ./zap-reports --no-timestamp)
 
         if [ -n "$TARGET_URL" ]; then
-          CMD="$CMD --target $TARGET_URL"
+          CMD+=("--target=$TARGET_URL")
         elif [ -n "$APP_IMAGE_REF" ]; then
-          CMD="$CMD --image $APP_IMAGE_REF"
+          CMD+=("--image=$APP_IMAGE_REF")
           if [ -n "$APP_PORTS" ]; then
-            CMD="$CMD --port $APP_PORTS"
+            CMD+=("--port=$APP_PORTS")
           fi
-          CMD="$CMD --startup-timeout $STARTUP_TIMEOUT"
+          CMD+=("--startup-timeout=$STARTUP_TIMEOUT")
         else
           echo "Error: either target_url or app_image_ref is required"
           exit 1
@@ -173,20 +174,22 @@ runs:
         # Pass environment variables to target container
         if [ -n "$APP_ENV" ]; then
           while IFS= read -r line; do
-            line="$(echo "$line" | xargs)"
+            # Trim the ends only; quotes and inner spaces are part of the value.
+            line="${line#"${line%%[![:space:]]*}"}"
+            line="${line%"${line##*[![:space:]]}"}"
             [ -z "$line" ] && continue
-            CMD="$CMD --env $line"
+            CMD+=("--env=$line")
           done <<< "$APP_ENV"
         fi
 
         # Always pass the threshold, `none` included: without -s the CLI
         # falls back to argus.yml's threshold (ADR-628), and this action's
         # input is the threshold the workflow asked for.
-        CMD="$CMD --severity-threshold ${FAIL_ON_SEVERITY:-none}"
+        CMD+=("--severity-threshold=${FAIL_ON_SEVERITY:-none}")
 
         # Run scan (exit code 1 = findings above threshold)
         SCAN_EXIT=0
-        eval "$CMD" || SCAN_EXIT=$?
+        "${CMD[@]}" || SCAN_EXIT=$?
 
         # Parse severity counts from JSON output
         HIGH=0; MEDIUM=0; LOW=0; INFO=0; TOTAL=0
