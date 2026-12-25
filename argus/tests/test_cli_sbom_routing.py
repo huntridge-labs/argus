@@ -44,9 +44,9 @@ class TestDryRunPlan:
 
 class TestPlannedScanners:
     @pytest.mark.parametrize("requested,expected", [
-        (None, ["grype", "osv", "trivy"]),
-        ("grype", ["grype"]),
-        ("bandit", []),
+        ([], ["grype", "osv", "trivy"]),
+        (["grype"], ["grype"]),
+        (["bandit"], []),
     ])
     def test_union_across_sboms(self, requested, expected):
         infos = [

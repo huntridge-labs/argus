@@ -900,7 +900,8 @@ def _build_scan_parser(subparsers: argparse._SubParsersAction, parent: argparse.
             "Run one or more security scanners and generate results.\n\n"
             "For source code scanning:\n"
             "  argus scan                    # all enabled scanners\n"
-            "  argus scan bandit             # specific scanner\n\n"
+            "  argus scan bandit             # one scanner\n"
+            "  argus scan bandit gitleaks    # several scanners\n\n"
             "For container image scanning:\n"
             "  argus scan container --image nginx:latest\n"
             "  argus scan container --discover ./\n"
@@ -909,10 +910,10 @@ def _build_scan_parser(subparsers: argparse._SubParsersAction, parent: argparse.
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     scanner_arg = scan_parser.add_argument(
-        "scanner",
-        nargs="?",
-        default=None,
-        help="Specific scanner to run (omit to run all enabled scanners). "
+        "scanner_names",
+        nargs="*",
+        metavar="scanner",
+        help="Scanners to run (omit to run all enabled scanners). "
              "Use 'container' with --discover or --image for container scanning.",
     )
     # Tab completion for scanner names (requires argcomplete)
@@ -1710,18 +1711,22 @@ def cmd_scan(args: argparse.Namespace) -> int:
     if rc != EXIT_SUCCESS:
         return rc
 
-    # Validate scanner name against registry
-    if args.scanner and not args.list:
+    # A name given twice runs once
+    args.scanner_names = list(dict.fromkeys(args.scanner_names))
+
+    # Validate scanner names against registry
+    if args.scanner_names and not args.list:
         try:
             from argus.scanners import SCANNER_REGISTRY
-            if args.scanner not in SCANNER_REGISTRY:
+            unknown = [n for n in args.scanner_names if n not in SCANNER_REGISTRY]
+            if unknown:
                 available = sorted(SCANNER_REGISTRY.keys())
                 # Simple "did you mean?" — check for close matches
                 import difflib
-                close = difflib.get_close_matches(args.scanner, available, n=1, cutoff=0.6)
+                close = difflib.get_close_matches(unknown[0], available, n=1, cutoff=0.6)
                 hint = f" Did you mean '{close[0]}'?" if close else ""
                 print(
-                    f"Error: unknown scanner '{args.scanner}'.{hint}\n\n"
+                    f"Error: unknown scanner '{unknown[0]}'.{hint}\n\n"
                     f"Available scanners:\n"
                     + "\n".join(f"  - {name}" for name in available)
                     + "\n\nRun 'argus scan --list' for details.",
@@ -1731,13 +1736,33 @@ def cmd_scan(args: argparse.Namespace) -> int:
         except ImportError:
             pass
 
+    if len(args.scanner_names) > 1:
+        # Next to other names, 'container' only sees scanners.container.image_ref.
+        # The `containers:` block needs 'argus scan container', so without this
+        # its images would be skipped and the scan would still pass.
+        if "container" in args.scanner_names and not _has_container_image_ref(args):
+            print(
+                "Error: 'container' has no image to scan next to other scanners. "
+                "Set scanners.container.image_ref in argus.yml, or use "
+                "'argus scan container' in a separate command.",
+                file=sys.stderr,
+            )
+            return EXIT_ERROR
+        if _is_container_lifecycle(args) or _is_dast_lifecycle(args):
+            print(
+                "Error: --image, --discover and --target work with one scanner. "
+                "Run 'argus scan container' or 'argus scan zap' on its own.",
+                file=sys.stderr,
+            )
+            return EXIT_ERROR
+
     # Container lifecycle — activated by EITHER CLI flags OR a config
     # file with a populated ``containers:`` block. Load config first
     # so a config-only invocation (``argus scan container --config
     # argus.yml`` with no --image/--discover) reaches the lifecycle
     # path; the previous gate looked at CLI flags only and shipped a
     # confusing usage error before config was even consulted.
-    if args.scanner == "container":
+    if args.scanner_names == ["container"]:
         try:
             container_config = _load_container_config(args)
         except ValueError as exc:
@@ -1769,7 +1794,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
         return EXIT_ERROR
 
     # DAST lifecycle — needs --target or --image
-    if args.scanner == "zap":
+    if args.scanner_names == ["zap"]:
         if _is_dast_lifecycle(args):
             return _cmd_dast_scan(args)
         print(
@@ -1787,6 +1812,17 @@ def cmd_scan(args: argparse.Namespace) -> int:
         return EXIT_ERROR
 
     return _cmd_source_scan(args)
+
+
+def _has_container_image_ref(args: argparse.Namespace) -> bool:
+    """True when argus.yml sets ``scanners.container.image_ref``."""
+    try:
+        _, file_config = _read_config_file(args)
+    except ValueError:
+        return True  # the scan reports the broken config itself
+    scanners = file_config.get("scanners")
+    container = scanners.get("container") if isinstance(scanners, dict) else None
+    return isinstance(container, dict) and bool(container.get("image_ref"))
 
 
 def _is_container_lifecycle(args: argparse.Namespace) -> bool:
@@ -2210,7 +2246,7 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
     # Run the scan
     sbom_batch_failures: list[tuple[str, str]] = []
     try:
-        scanner_names = [args.scanner] if args.scanner else None
+        scanner_names = args.scanner_names or None
         log.info("Running scanners: %s", scanner_names or "all enabled")
         if sbom_files:
             # SBOM mode: run the engine once per discovered SBOM, then
@@ -2367,7 +2403,7 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
                 name for name, scanner in engine._scanners.items()
                 if getattr(scanner, "supports_sbom", False)
             ],
-            args.scanner,
+            args.scanner_names,
         )
     else:
         requested_for_nudge = scanner_names or [
@@ -2572,10 +2608,10 @@ def _dry_run(engine, config, args) -> int:
         # Same per-SBOM matcher routing a real run does (ADR-493), so the
         # plan matches what would execute.
         scanner_names, sbom_notes = _sbom_planned_scanners(
-            sbom_files, capable, args.scanner,
+            sbom_files, capable, args.scanner_names,
         )
     else:
-        scanner_names = [args.scanner] if args.scanner else [
+        scanner_names = args.scanner_names or [
             name for name in engine._scanners
             if config.get_scanner_config(name).enabled
         ]
@@ -2663,7 +2699,7 @@ def _scan_targets(args: argparse.Namespace, config) -> list[str]:
     return sorted(paths) or ["."]
 
 
-def _sbom_planned_scanners(sbom_files, capable, requested_scanner):
+def _sbom_planned_scanners(sbom_files, capable, requested):
     """Scanners an SBOM-mode run executes across ``sbom_files``, plus notes.
 
     Mirrors ``ArgusEngine._resolve_sbom_scanner_names``: each SBOM goes to
@@ -2673,11 +2709,10 @@ def _sbom_planned_scanners(sbom_files, capable, requested_scanner):
     """
     from argus.core.sbom_routing import plan_sbom_scanners
 
-    requested = [requested_scanner] if requested_scanner else None
     names: set[str] = set()
     notes: list[str] = []
     for info in sbom_files:
-        planned, planned_notes = plan_sbom_scanners(info, capable, requested)
+        planned, planned_notes = plan_sbom_scanners(info, capable, requested or None)
         names.update(planned)
         notes.extend(n for n in planned_notes if n not in notes)
     return sorted(names), notes
@@ -3500,7 +3535,7 @@ _argus() {{
                     local -a scan_common scan_container scan_dast scan_args
 
                     scan_common=(
-                        '1:scanner:($scanners)'
+                        '*:scanner:($scanners)'
                         '(-p --path)'{{-p,--path}}'[Path to scan]:path:_files -/'
                         '(-c --config)'{{-c,--config}}'[Path to argus.yml]:config:_files'
                         '(-o --output-dir)'{{-o,--output-dir}}'[Output directory]:dir:_files -/'
@@ -3629,6 +3664,13 @@ _argus_completions() {{
                 --scan-type) COMPREPLY=($(compgen -W "baseline full" -- "$cur")); return ;;
                 --path|-p|--output-dir|-o|--config|-c|--output-vars) COMPREPLY=($(compgen -d -- "$cur")); return ;;
             esac
+            if [[ "$cur" != -* ]]; then
+                # Scanner names come before any option
+                if [[ " ${{COMP_WORDS[*]:2:COMP_CWORD-2}}" != *" -"* ]]; then
+                    COMPREPLY=($(compgen -W "$scanners" -- "$cur"))
+                fi
+                return
+            fi
             COMPREPLY=($(compgen -W "--path --config --output-dir --severity-threshold --format --interface --output-vars --list --verbose --no-spinner --no-timestamp --fail-fast --fail-on-scanner-error --timeout --no-cache --no-parallel --allow-local-versions" -- "$cur"))
             ;;
         report)
