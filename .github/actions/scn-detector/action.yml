@@ -110,6 +110,8 @@ runs:
         CONFIG_FILE: ${{ inputs.config_file }}
         ENABLE_AI: ${{ inputs.enable_ai_fallback }}
         FAIL_ON_CATEGORY: ${{ inputs.fail_on_category }}
+        # Argus from this action's own checkout.
+        PYTHONPATH: ${{ github.action_path }}/../../..
       run: |
         mkdir -p scn-reports scn-summaries
 
@@ -126,7 +128,7 @@ runs:
 
         # Run classify — JSON report + output-vars for counts
         CLASSIFY_EXIT=0
-        python -m argus classify \
+        python -P -m argus classify \
           --base "${BASE_REF}" \
           --head "${HEAD_REF}" \
           --format json \
@@ -137,7 +139,7 @@ runs:
           || CLASSIFY_EXIT=$?
 
         # Run classify — Markdown report for PR comment / step summary
-        python -m argus classify \
+        python -P -m argus classify \
           --base "${BASE_REF}" \
           --head "${HEAD_REF}" \
           --format markdown \
@@ -282,7 +284,7 @@ runs:
 
         if [ "$DRY_RUN" = "true" ]; then
           if [ -f scn-reports/dry-run-issues.json ]; then
-            TOTAL=$(python3 -c "import json; print(json.load(open('scn-reports/dry-run-issues.json'))['total'])")
+            TOTAL=$(python3 -I -c "import json; print(json.load(open('scn-reports/dry-run-issues.json'))['total'])")
             echo "Dry-run: would have created $TOTAL issue(s)"
           fi
           echo "issue_numbers=" >> $GITHUB_OUTPUT

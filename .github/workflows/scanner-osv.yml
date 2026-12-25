@@ -1,7 +1,7 @@
 # OSV Dependency Scanner - Reusable Workflow
 #
 # Runs the OSV scanner via the argus Python CLI.
-# Equivalent to: python -m argus scan osv
+# Equivalent to: python -P -m argus scan osv
 #
 # For GHES users: Use the composite action directly instead of this workflow.
 # See: examples/github-enterprise/sast-only.yml
@@ -77,7 +77,7 @@ jobs:
 
       - name: Run scan
         run: |
-          python -m argus scan osv \
+          python -P -m argus scan osv \
             --path "$SCAN_PATH" \
             --severity-threshold "$SEVERITY_THRESHOLD" \
             --format terminal --format sarif --format json --format markdown \

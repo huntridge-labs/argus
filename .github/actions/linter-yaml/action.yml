@@ -98,7 +98,7 @@ runs:
         # 2 = tool error (yamllint/argus itself crashed). Capture combined
         # output so a crash can be echoed into the console AND the summary.
         set +e
-        python -m argus scan lint-yaml \
+        python -P -m argus scan lint-yaml \
           --path "${SCAN_PATH}" \
           --severity-threshold "${SEVERITY}" \
           --format sarif --format json --format markdown \

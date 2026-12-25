@@ -21,7 +21,7 @@ from argus.viewers.terminal.scan_runner import (
 class TestBuildScanArgv:
     def test_defaults_request_json_and_no_spinner(self):
         argv = build_scan_argv()
-        assert argv[:4] == [sys.executable, "-m", "argus", "scan"]
+        assert argv[:5] == [sys.executable, "-P", "-m", "argus", "scan"]
         # JSON is non-negotiable — the viewers consume argus-results.json.
         assert "--format" in argv and "json" in argv
         assert "terminal" in argv
@@ -30,7 +30,7 @@ class TestBuildScanArgv:
 
     def test_specific_scanner_is_positional_after_scan(self):
         argv = build_scan_argv(scanner="bandit")
-        assert argv[:5] == [sys.executable, "-m", "argus", "scan", "bandit"]
+        assert argv[:6] == [sys.executable, "-P", "-m", "argus", "scan", "bandit"]
 
     def test_config_and_output_dir_flags(self):
         argv = build_scan_argv(config="argus.yml", output_dir=Path("out"))
@@ -62,11 +62,11 @@ class TestResolveOutputBase:
 
 class TestFormatCommand:
     def test_collapses_python_module_invocation_to_argus(self):
-        argv = [sys.executable, "-m", "argus", "scan", "bandit"]
+        argv = [sys.executable, "-P", "-m", "argus", "scan", "bandit"]
         assert format_command(argv) == "argus scan bandit"
 
     def test_quotes_arguments_with_spaces(self):
-        argv = [sys.executable, "-m", "argus", "scan", "--path", "my dir"]
+        argv = [sys.executable, "-P", "-m", "argus", "scan", "--path", "my dir"]
         rendered = format_command(argv)
         assert "'my dir'" in rendered
         assert rendered.startswith("argus scan")

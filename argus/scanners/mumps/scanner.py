@@ -204,7 +204,7 @@ class MumpsScanner:
     def build_args(self, paths, config: dict | None = None) -> list[str]:
         """Container argv for ``argus scan mumps`` inside ``scanner-mumps``.
 
-        The image's ENTRYPOINT is ``["python", "-m", "argus"]`` so this
+        The image's ENTRYPOINT is ``["python", "-P", "-m", "argus"]`` so this
         method supplies ``scan mumps --path ... --output-dir ...`` after the
         engine strips argv[0]. Honoured by the engine's container path
         whenever ``container_image`` resolves (the published

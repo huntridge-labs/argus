@@ -1159,7 +1159,7 @@ jobs:
       - name: Verify argus is importable and runnable
         shell: bash
         run: |
-          python -m argus --version
+          python -P -m argus --version
           python -c "import argus; print('argus import OK')"
 
   # ============================================================================

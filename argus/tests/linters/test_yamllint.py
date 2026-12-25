@@ -132,10 +132,9 @@ class TestYamllintScanExitCodes:
         assert len(calls) == 2, f"expected 2 calls, got {len(calls)}: {calls}"
         # First was the direct binary invocation.
         assert calls[0][0] == "yamllint"
-        # Second was 'python -m yamllint' with sys.executable as argv[0].
+        # Second was 'python -P -m yamllint' with sys.executable as argv[0].
         assert calls[1][0] == ymod.sys.executable
-        assert calls[1][1] == "-m"
-        assert calls[1][2] == "yamllint"
+        assert calls[1][1:4] == ["-P", "-m", "yamllint"]
         # Result-parsing logic is unchanged — the finding from the
         # fallback's stdout still made it through.
         assert len(result.findings) == 1

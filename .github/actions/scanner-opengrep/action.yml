@@ -98,7 +98,7 @@ runs:
 
         # SDK auto-discovers argus.yml if present; works without one too
         SCAN_EXIT=0
-        python -m argus scan opengrep \
+        python -P -m argus scan opengrep \
           --path "${PATHS_INPUT}" \
           --severity-threshold "${FAIL_ON_SEVERITY:-none}" \
           --format sarif --format json --format markdown \

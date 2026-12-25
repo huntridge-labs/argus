@@ -100,4 +100,4 @@ ENV PYTHONPATH=/opt/argus
 
 USER argus
 WORKDIR /workspace
-ENTRYPOINT ["python", "-m", "argus"]
+ENTRYPOINT ["python", "-P", "-m", "argus"]

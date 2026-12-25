@@ -1,7 +1,7 @@
 # Trivy Container Scanner - Reusable Workflow
 #
 # Runs the Trivy container scanner via the argus Python CLI.
-# Equivalent to: python -m argus scan container --image <ref> --scanners trivy
+# Equivalent to: python -P -m argus scan container --image <ref> --scanners trivy
 #
 # For GHES users: Use the composite action directly instead of this workflow.
 # See: examples/github-enterprise/container-scanning.yml
@@ -101,7 +101,7 @@ jobs:
 
       - name: Run scan
         run: |
-          python -m argus scan container \
+          python -P -m argus scan container \
             --image "$IMAGE_REF" \
             --scanners trivy \
             --severity-threshold "$SEVERITY_THRESHOLD" \

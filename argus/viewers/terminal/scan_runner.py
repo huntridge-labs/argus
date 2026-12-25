@@ -7,7 +7,7 @@ that flow — building the subprocess argv and deciding where output
 lands — so they're unit-testable without Textual or a live subprocess.
 The Textual overlay that runs the command lives in ``app.py``.
 
-We re-invoke the SAME interpreter (``sys.executable -m argus``) rather
+We re-invoke the SAME interpreter (``sys.executable -P -m argus``) rather
 than a bare ``argus`` on PATH so a scan launched from a venv'd TUI runs
 in that venv — no surprise about which argus / which scanners resolve.
 """
@@ -63,7 +63,7 @@ def build_scan_argv(
     current directory. The argv is a list (never a shell string) so
     paths with spaces or quotes need no escaping.
     """
-    argv = [sys.executable, "-m", "argus", "scan"]
+    argv = [sys.executable, "-P", "-m", "argus", "scan"]
     if scanner:
         argv.append(scanner)
     if path:
@@ -86,6 +86,6 @@ def format_command(argv: list[str]) -> str:
     absolute path. Purely cosmetic — the real invocation uses ``argv``.
     """
     display = list(argv)
-    if len(display) >= 3 and display[1] == "-m" and display[2] == "argus":
-        display = ["argus", *display[3:]]
+    if display[1:4] == ["-P", "-m", "argus"]:
+        display = ["argus", *display[4:]]
     return " ".join(shlex.quote(part) for part in display)

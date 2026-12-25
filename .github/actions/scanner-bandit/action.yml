@@ -85,7 +85,7 @@ runs:
         mkdir -p bandit-reports scanner-summaries
 
         SCAN_EXIT=0
-        python -m argus scan bandit \
+        python -P -m argus scan bandit \
           --path "${SCAN_PATH}" \
           --severity-threshold "${FAIL_ON_SEVERITY:-none}" \
           --format sarif --format json --format markdown \

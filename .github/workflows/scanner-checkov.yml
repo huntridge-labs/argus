@@ -1,7 +1,7 @@
 # Checkov IaC Scanner - Reusable Workflow
 #
 # Runs the Checkov scanner via the argus Python CLI.
-# Equivalent to: python -m argus scan checkov
+# Equivalent to: python -P -m argus scan checkov
 #
 # For GHES users: Use the composite action directly instead of this workflow.
 # See: examples/github-enterprise/infrastructure-scanning.yml
@@ -76,7 +76,7 @@ jobs:
 
       - name: Run scan
         run: |
-          python -m argus scan checkov \
+          python -P -m argus scan checkov \
             --path "$SCAN_PATH" \
             --severity-threshold "$SEVERITY_THRESHOLD" \
             --format terminal --format sarif --format json --format markdown \

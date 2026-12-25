@@ -2,7 +2,7 @@ name: 'Setup Argus'
 description: 'Install the Argus SDK from the pinned action checkout so python -m argus is available.'
 
 # Shared install step for the reusable scanner workflows. They invoke
-# ``python -m argus scan <name>`` but run in the *caller's* repo, so argus
+# ``python -P -m argus scan <name>`` but run in the *caller's* repo, so argus
 # is not on the path by default. This action installs the SDK from the
 # argus repo checkout that GitHub fetches to run the action, which pins
 # the SDK to the exact ref the workflow referenced this action at (the

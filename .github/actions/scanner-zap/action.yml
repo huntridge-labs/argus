@@ -152,7 +152,7 @@ runs:
 
         # SDK auto-discovers argus.yml if present; works without one too
         # Build the argus scan zap command
-        CMD="python -m argus scan zap"
+        CMD="python -P -m argus scan zap"
         CMD="$CMD --scan-type ${SCAN_TYPE}"
         CMD="$CMD --format json --format markdown --format sarif"
         CMD="$CMD --output-dir ./zap-reports --no-timestamp"
@@ -192,11 +192,11 @@ runs:
         HIGH=0; MEDIUM=0; LOW=0; INFO=0; TOTAL=0
         JSON_FILE="zap-reports/dast-scan.json"
         if [ -f "$JSON_FILE" ]; then
-          HIGH=$(python3 -c "import json; d=json.load(open('$JSON_FILE')); print(d.get('high_count', 0))")
-          MEDIUM=$(python3 -c "import json; d=json.load(open('$JSON_FILE')); print(d.get('medium_count', 0))")
-          LOW=$(python3 -c "import json; d=json.load(open('$JSON_FILE')); print(d.get('low_count', 0))")
-          INFO=$(python3 -c "import json; d=json.load(open('$JSON_FILE')); print(d.get('info_count', 0))")
-          TOTAL=$(python3 -c "import json; d=json.load(open('$JSON_FILE')); print(d.get('total_findings', 0))")
+          HIGH=$(python3 -I -c "import json; d=json.load(open('$JSON_FILE')); print(d.get('high_count', 0))")
+          MEDIUM=$(python3 -I -c "import json; d=json.load(open('$JSON_FILE')); print(d.get('medium_count', 0))")
+          LOW=$(python3 -I -c "import json; d=json.load(open('$JSON_FILE')); print(d.get('low_count', 0))")
+          INFO=$(python3 -I -c "import json; d=json.load(open('$JSON_FILE')); print(d.get('info_count', 0))")
+          TOTAL=$(python3 -I -c "import json; d=json.load(open('$JSON_FILE')); print(d.get('total_findings', 0))")
         fi
 
         echo "findings_count=$TOTAL" >> "$GITHUB_OUTPUT"

@@ -1,7 +1,7 @@
 # Gitleaks Secrets Scanner - Reusable Workflow
 #
 # Runs the Gitleaks scanner via the argus Python CLI.
-# Equivalent to: python -m argus scan gitleaks
+# Equivalent to: python -P -m argus scan gitleaks
 #
 # Note: Uses fetch-depth: 0 for full git history scanning.
 #
@@ -94,7 +94,7 @@ jobs:
 
       - name: Run scan
         run: |
-          python -m argus scan gitleaks \
+          python -P -m argus scan gitleaks \
             --path "$SCAN_PATH" \
             --severity-threshold "$SEVERITY_THRESHOLD" \
             --format terminal --format sarif --format json --format markdown \

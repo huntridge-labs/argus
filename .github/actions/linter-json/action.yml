@@ -93,7 +93,7 @@ runs:
         # 2 = tool error (jsonlint/argus itself crashed). Capture combined
         # output so a crash can be echoed into the console AND the summary.
         set +e
-        python -m argus scan lint-json \
+        python -P -m argus scan lint-json \
           --path "${SCAN_PATH}" \
           --severity-threshold "${SEVERITY}" \
           --format sarif --format json --format markdown \
