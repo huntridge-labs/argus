@@ -95,7 +95,8 @@ The terminal viewer isn't limited to the single run you launched it on.
 **Switch between runs (`b`).** Press `b` to reveal the runs sidebar — a
 list of every scan run found next to the current one, newest first, each
 row tagged with the glyph of its worst finding and its finding count. It
-auto-reveals when more than one run is present. Click a run (or select it
+auto-reveals when more than one run is present and the window has at least
+110 columns. Click a run (or select it
 with the arrow keys and `Enter`) to load it in place; your active
 severity / product / scanner / search filters carry over so you can watch
 the same slice move across scans. Run discovery is the same logic the
@@ -316,9 +317,14 @@ view:
 
 ### Findings list (default)
 
-Two-pane layout: table of findings on the left, detail of the currently
-highlighted row on the right. The status bar lists every active filter
-(severity, product, scanner, query) plus the current sort mode.
+A table of findings, with the details of the highlighted row next to it. In a
+window under 170 columns the details sit below the table. Under 110 columns
+the list of past runs is hidden until you press `b`.
+
+The line above the table says how many findings you see and how many there
+are, such as `660 of 5,000 findings`. It also shows every active filter
+(severity, product, scanner, query) and the sort mode. The bottom bar shows
+the six main keys. Press `?` for the rest.
 
 ![Findings list — sorted by severity, with the Sev / ID / Package@Version / Scanner / Location columns and a detail pane on the right](images/view-terminal/01-findings-list.svg)
 

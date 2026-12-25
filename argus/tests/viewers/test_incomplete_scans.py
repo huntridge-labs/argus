@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sys
 
 import pytest
 
@@ -135,23 +134,8 @@ class TestBrowser:
         assert "incomplete</span>" in get("/picker?path=@failed")
 
 
-def _terminal_modules():
-    return [
-        name for name in sys.modules
-        if name.split(".")[0] == "textual" or name == "argus.viewers.terminal.app"
-    ]
-
-
 @pytest.fixture
-def screen(monkeypatch):
-    """Drive the real app. Other tests leave a stubbed textual behind, so
-    load a fresh one and put theirs back afterwards."""
-    import argus.viewers.terminal as package
-
-    before = vars(package).get("app")
-    for name in _terminal_modules():
-        monkeypatch.delitem(sys.modules, name)
-    pytest.importorskip("textual")
+def screen(real_textual):
     from textual.widgets import Static
     from argus.viewers.terminal.app import BrowseApp
 
@@ -173,12 +157,7 @@ def screen(monkeypatch):
 
         return asyncio.run(go())
 
-    yield run_app
-    for name in _terminal_modules():
-        del sys.modules[name]
-    vars(package).pop("app", None)
-    if before is not None:
-        package.app = before
+    return run_app
 
 
 class TestTerminal:

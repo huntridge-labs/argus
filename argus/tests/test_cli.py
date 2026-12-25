@@ -1516,6 +1516,7 @@ class TestViewerUnavailableGuards:
         import argus.viewers.terminal
 
         monkeypatch.setattr(argus.viewers.terminal, "_require_textual", lambda: None)
+        monkeypatch.setattr(argus.viewers.terminal, "_require_terminal", lambda *_: None)
         import sys
         import types
         fake_module = types.ModuleType("argus.viewers.terminal.app")
