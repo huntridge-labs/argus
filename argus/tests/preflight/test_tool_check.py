@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
+
 from argus.preflight.report_body import ToolStatus
 from argus.preflight.tool_check import (
     check_scanner_readiness,
-    container_runtime_available,
     resolve_image,
     summarize,
     unavailable_names,
@@ -26,17 +27,6 @@ class FakeScanner:
 
     def install_command(self) -> str | None:
         return "pip install fake"
-
-
-class TestContainerRuntimeAvailable:
-    def test_true_when_docker_found(self):
-        with patch("argus.preflight.tool_check.shutil.which") as which:
-            which.side_effect = lambda r: "/usr/bin/docker" if r == "docker" else None
-            assert container_runtime_available() is True
-
-    def test_false_when_nothing_found(self):
-        with patch("argus.preflight.tool_check.shutil.which", return_value=None):
-            assert container_runtime_available() is False
 
 
 class TestResolveImage:
@@ -59,8 +49,8 @@ class TestCheckScannerReadiness:
         with patch.dict("argus.scanners.SCANNER_REGISTRY", registry, clear=False):
             with patch("argus.containers.get_image", return_value="img:1"):
                 with patch(
-                    "argus.preflight.tool_check.container_runtime_available",
-                    return_value=True,
+                    "argus.container_runtime.runtime_state",
+                    return_value="running",
                 ):
                     statuses = check_scanner_readiness(["fake"])
         assert len(statuses) == 1
@@ -71,21 +61,22 @@ class TestCheckScannerReadiness:
         with patch.dict("argus.scanners.SCANNER_REGISTRY", registry, clear=False):
             with patch("argus.containers.get_image", return_value="img:1"):
                 with patch(
-                    "argus.preflight.tool_check.container_runtime_available",
-                    return_value=True,
+                    "argus.container_runtime.runtime_state",
+                    return_value="running",
                 ):
                     statuses = check_scanner_readiness(["fake"])
         assert statuses[0].available is True
         assert statuses[0].method == "container"
         assert statuses[0].image == "img:1"
 
-    def test_missing_when_no_local_no_runtime(self):
+    @pytest.mark.parametrize("state", ["absent", "stopped"])
+    def test_missing_when_no_local_no_runtime(self, state):
         registry = {"fake": lambda: FakeScanner(available=False, image="img:1")}
         with patch.dict("argus.scanners.SCANNER_REGISTRY", registry, clear=False):
             with patch("argus.containers.get_image", return_value="img:1"):
                 with patch(
-                    "argus.preflight.tool_check.container_runtime_available",
-                    return_value=False,
+                    "argus.container_runtime.runtime_state",
+                    return_value=state,
                 ):
                     statuses = check_scanner_readiness(["fake"])
         assert statuses[0].available is False
@@ -96,8 +87,8 @@ class TestCheckScannerReadiness:
         with patch.dict("argus.scanners.SCANNER_REGISTRY", registry, clear=False):
             with patch("argus.containers.get_image", return_value="img:1"):
                 with patch(
-                    "argus.preflight.tool_check.container_runtime_available",
-                    return_value=True,
+                    "argus.container_runtime.runtime_state",
+                    return_value="running",
                 ):
                     statuses = check_scanner_readiness(["fake"], backend="local")
         assert statuses[0].available is False
@@ -115,8 +106,8 @@ class TestCheckScannerReadiness:
         with patch.dict("argus.scanners.SCANNER_REGISTRY", registry, clear=False):
             with patch("argus.containers.get_image", return_value=""):
                 with patch(
-                    "argus.preflight.tool_check.container_runtime_available",
-                    return_value=True,
+                    "argus.container_runtime.runtime_state",
+                    return_value="running",
                 ):
                     statuses = check_scanner_readiness(["fake"])
         assert statuses[0].available is False

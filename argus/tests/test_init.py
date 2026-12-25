@@ -14,6 +14,12 @@ from argus.init import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _runtime_is_running(monkeypatch):
+    """Init asks the container runtime; don't depend on this machine's."""
+    monkeypatch.setattr("argus.init.runtime_state", lambda: "running")
+
+
 class TestInitParser:
     """Test parsing of the 'init' subcommand."""
 
@@ -140,10 +146,10 @@ class TestGenerateConfig:
         assert "checkov:" in content
         assert "# Detected: infrastructure-as-code files" in content
 
-    def test_generate_enables_container_scanner(self):
+    def test_generate_points_at_the_container_scan(self):
         signals = {"container": ["Dockerfile"]}
         content = generate_config(signals)
-        assert "container:" in content
+        assert "run: argus scan container" in content
         assert "# Detected: container files" in content
 
     def test_generate_comments_zap(self):
@@ -325,7 +331,7 @@ class TestCheckLocalReadiness:
     def test_returns_summary_when_ok(self, monkeypatch):
         from argus.preflight.report_body import ToolStatus
 
-        def fake_check(names, backend="auto"):
+        def fake_check(names, backend="auto", runtime=None):
             return [
                 ToolStatus("a", True, "local"),
                 ToolStatus("b", True, "container", image="img"),
@@ -387,9 +393,45 @@ class TestRunInitReadinessOutput:
         # actually installed on the test machine.
         monkeypatch.setattr(
             "argus.init._check_local_readiness",
-            lambda names: {"local": 0, "container": 0, "missing": len(names)},
+            lambda names, runtime=None: {"local": 0, "container": 0, "missing": len(names)},
         )
         result = run_init(target_dir=str(tmp_path))
         assert result == 0
         captured = capsys.readouterr()
         assert "argus validate --check-tools" in captured.out
+
+    @pytest.mark.parametrize("state,expected", [
+        ("stopped", "docker is installed but not running"),
+        ("absent", "Install Docker, Podman or nerdctl"),
+    ])
+    def test_says_why_scanners_are_missing(self, tmp_path, capsys, monkeypatch, state, expected):
+        monkeypatch.setattr("argus.init.runtime_state", lambda: state)
+        monkeypatch.setattr("argus.init.runtime_cmd", lambda: "docker")
+        monkeypatch.setattr(
+            "argus.init._check_local_readiness",
+            lambda names, runtime=None: {"local": 0, "container": 0, "missing": len(names)},
+        )
+        assert run_init(target_dir=str(tmp_path)) == 0
+        assert expected in capsys.readouterr().out
+
+
+def test_dockerfile_does_not_enable_a_scanner_with_nothing_to_scan(tmp_path):
+    (tmp_path / "Dockerfile").write_text("FROM scratch\n")
+    run_init(target_dir=str(tmp_path))
+    content = (tmp_path / "argus.yml").read_text()
+
+    enabled = _extract_enabled_scanners(content)
+    assert "container" not in enabled
+    assert "lint-dockerfile" in enabled
+
+    assert "run: argus scan container" in content
+
+    # Uncommenting the block gives a config that validates
+    from argus.core.schema import validate_config
+    import yaml
+    turned_on = content
+    for line in ("containers:", "  discover: true", '  search_paths: ["."]'):
+        turned_on = turned_on.replace(f"# {line}", line)
+    data = yaml.safe_load(turned_on)
+    assert data["containers"]["discover"] is True
+    assert [e for e in validate_config(data) if e.level == "error"] == []

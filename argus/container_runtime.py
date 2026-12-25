@@ -73,6 +73,28 @@ def is_available() -> bool:
     return detect_runtime() is not None
 
 
+# ``docker info`` answers in well under a second when the daemon is up.
+_RUNTIME_INFO_TIMEOUT = 5
+
+
+def runtime_state() -> str:
+    """Return ``"running"``, ``"stopped"`` or ``"absent"``.
+
+    Having the CLI on PATH isn't enough: with Docker Desktop closed every
+    container scan fails, so ask the runtime itself.
+    """
+    if detect_runtime() is None:
+        return "absent"
+    try:
+        result = subprocess.run(  # nosec B603 — argv list, no shell; see module header
+            [runtime_cmd(), "info"],
+            capture_output=True, timeout=_RUNTIME_INFO_TIMEOUT,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return "stopped"
+    return "running" if result.returncode == 0 else "stopped"
+
+
 # How long to wait on a registry manifest read. The call is reached
 # after every failed pull, so a registry that accepts the connection and
 # then never answers — proxy blackhole, stale DNS behind a firewall —

@@ -548,7 +548,7 @@ def _validate_reporting(path: str, data: Any) -> list[ConfigError]:
         else:
             valid_formats = _get_format_values()
             for i, fmt in enumerate(formats):
-                if fmt not in valid_formats:
+                if not isinstance(fmt, str) or fmt not in valid_formats:
                     errors.append(ConfigError(
                         f"{path}.formats[{i}]",
                         f"Invalid format '{fmt}'. "
