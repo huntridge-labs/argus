@@ -14,6 +14,7 @@ on:
     paths:
       - 'docker/**'
       - 'argus/**'
+      - 'uv.lock'
       - 'argus.yml'
       - '.github/workflows/build-containers.yml'
   push:
@@ -21,6 +22,7 @@ on:
     paths:
       - 'docker/**'
       - 'argus/**'
+      - 'uv.lock'
   workflow_dispatch:
 
 permissions:
@@ -289,6 +291,9 @@ jobs:
           for scanner in bandit clamav trivy-iac gitleaks osv checkov opengrep supply-chain zap container; do
             echo "$OUTPUT" | grep -q "$scanner" || { echo "FAIL: $scanner not listed"; exit 1; }
           done
+
+      - name: Run the bundled linters inside the CLI image
+        run: scripts/ci/check_cli_linters.sh "ghcr.io/huntridge-labs/argus/cli:${GITHUB_SHA}"
 
       - name: Run argus scan
         run: |

@@ -135,19 +135,6 @@
     },
     {
       "customType": "regex",
-      "description": "PyYAML version in Dockerfiles (PyPI)",
-      "managerFilePatterns": [
-        "docker/Dockerfile.*"
-      ],
-      "matchStrings": [
-        "ARG PYYAML_VERSION=(?<currentValue>[\\d.]+)"
-      ],
-      "depNameTemplate": "pyyaml",
-      "packageNameTemplate": "pyyaml",
-      "datasourceTemplate": "pypi"
-    },
-    {
-      "customType": "regex",
       "description": "pip version in Dockerfiles (PyPI). pip vendors certifi, so the pinned pip decides the CA bundle in every Python-based image. check_tool_currency.py fails if the Dockerfiles disagree.",
       "managerFilePatterns": [
         "docker/Dockerfile.*"
