@@ -1,12 +1,11 @@
 """YAML linter wrapping yamllint."""
 
 import logging
-import shutil
 import subprocess
 import sys
 
 from argus.core.models import Finding, ScanResult, Severity
-from argus.core.scanner_template import workspace_file
+from argus.core.scanner_template import find_bundled_tool, workspace_file
 
 
 logger = logging.getLogger("argus.scanner")
@@ -98,7 +97,7 @@ class YamllintLinter:
 
     def is_available(self) -> bool:
         """Check if yamllint is installed."""
-        return shutil.which("yamllint") is not None
+        return find_bundled_tool("yamllint") is not None
 
     def install_command(self) -> str | None:
         """Return install command for yamllint."""
@@ -106,11 +105,12 @@ class YamllintLinter:
 
     def tool_version(self) -> str | None:
         """Return the installed yamllint version, or None if not available."""
-        if not self.is_available():
+        tool = find_bundled_tool("yamllint")
+        if tool is None:
             return None
         try:
             result = subprocess.run(
-                ["yamllint", "--version"],
+                [tool, "--version"],
                 capture_output=True, text=True, timeout=5,
             )
             # Output: "yamllint X.Y.Z"
@@ -176,7 +176,7 @@ class YamllintLinter:
                 raise
             logger.warning(
                 "yamllint direct invocation blocked on Windows (%s) — "
-                "retrying via 'python -m yamllint'",
+                "retrying via 'python -P -m yamllint'",
                 exc,
             )
             fallback_cmd = [sys.executable, "-P", "-m", "yamllint"] + cmd[1:]
@@ -190,7 +190,7 @@ class YamllintLinter:
 
     def _build_command(self, path: str, config: dict) -> list[str]:
         """Build the yamllint CLI command."""
-        cmd = ["yamllint", "--format", "parsable"]
+        cmd = [find_bundled_tool("yamllint") or "yamllint", "--format", "parsable"]
 
         config_file = config.get("config_file")
         if config_file:

@@ -3,12 +3,11 @@
 import configparser
 import logging
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 from argus.core.models import Finding, ScanResult, Severity
-from argus.core.scanner_template import workspace_file
+from argus.core.scanner_template import find_bundled_tool, workspace_file
 
 logger = logging.getLogger("argus.scanner")
 
@@ -113,7 +112,7 @@ class PythonLinter:
 
     def is_available(self) -> bool:
         """Check if flake8 is installed."""
-        return shutil.which("flake8") is not None
+        return find_bundled_tool("flake8") is not None
 
     def install_command(self) -> str | None:
         """Return install command for flake8."""
@@ -121,11 +120,12 @@ class PythonLinter:
 
     def tool_version(self) -> str | None:
         """Return the installed flake8 version, or None if not available."""
-        if not self.is_available():
+        tool = find_bundled_tool("flake8")
+        if tool is None:
             return None
         try:
             result = subprocess.run(
-                ["flake8", "--version"],
+                [tool, "--version"],
                 capture_output=True, text=True, timeout=5,
             )
             # Output: "X.Y.Z (mccabe: ..., pycodestyle: ..., pyflakes: ...)"
@@ -148,7 +148,7 @@ class PythonLinter:
         # not turn into a flake8 option.
         if path.startswith("-"):
             path = os.path.join(os.curdir, path)
-        cmd = ["flake8", path, "--format=default"]
+        cmd = [find_bundled_tool("flake8") or "flake8", path, "--format=default"]
 
         max_line_length = config.get("max_line_length")
         if max_line_length:
