@@ -71,7 +71,7 @@ scanners:
 - the path in `--path` or `--discover`, or in `containers.search_paths`
 - the `path:` in `argus.yml` of a scanner that is about to run
 
-`argus collect` does the same for its input directory.
+`argus collect` does the same for its input directory. It also exits 2, and writes no package, when that directory has no result files. If a matrix job starts to fail this way, check that the artifacts were downloaded into the directory you pass.
 
 > [!IMPORTANT]
 > **Upgrading from 1.17.x:** these runs used to scan nothing, or scan with an auto-detected config, and still exit 0. If a job starts to fail with `not found`, fix the path, or drop the flag to scan the current directory.
