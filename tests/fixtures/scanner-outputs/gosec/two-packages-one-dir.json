@@ -1,0 +1,19 @@
+{
+  "Golang errors": {
+    "a": [
+      {
+        "line": 0,
+        "column": 0,
+        "error": "importing dir \"a\": found packages a (a.go) and b (b.go) in a"
+      }
+    ]
+  },
+  "Issues": [],
+  "Stats": {
+    "files": 0,
+    "lines": 0,
+    "nosec": 0,
+    "found": 0
+  },
+  "GosecVersion": "2.24.6"
+}

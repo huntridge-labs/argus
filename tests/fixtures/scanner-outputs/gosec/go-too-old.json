@@ -1,0 +1,19 @@
+{
+  "Golang errors": {
+    "/workspace": [
+      {
+        "line": 0,
+        "column": 0,
+        "error": "loading files from package \"/workspace\": err: exit status 1: stderr: go: go.mod requires go >= 1.99.0 (running go 1.26.0; GOTOOLCHAIN=local)\n"
+      }
+    ]
+  },
+  "Issues": [],
+  "Stats": {
+    "files": 0,
+    "lines": 0,
+    "nosec": 0,
+    "found": 0
+  },
+  "GosecVersion": "dev"
+}

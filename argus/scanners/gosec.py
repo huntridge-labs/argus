@@ -14,7 +14,11 @@ from pathlib import Path
 
 from argus.containers import get_image
 from argus.core.models import Finding, ScanResult, Severity
-from argus.core.redact import redact_secret, redact_secret_in_message
+from argus.core.redact import (
+    redact_high_risk_patterns,
+    redact_secret,
+    redact_secret_in_message,
+)
 from argus.core.scanner_template import ScanPaths, run_subprocess_scan, workspace_file
 from argus.core.version import parse_tool_version
 
@@ -29,6 +33,55 @@ from argus.core.version import parse_tool_version
 _HARDCODED_SECRET_RULES = frozenset({
     "G101",   # Look for hardcoded credentials
 })
+
+
+# gosec exits 0 and reports no issues when it can't load a package. The reason
+# is only under "Golang errors", worded like this (v2.31.0):
+# https://github.com/securego/gosec/blob/v2.31.0/analyzer.go
+_LOAD_FAILURES = (
+    "loading files from package",
+    "importing dir",
+    "parsing errors in pkg",
+)
+_GO_TOO_OLD = re.compile(r"go\.mod requires go >= ([^\s;]+) \(running go ([^\s;)]+)")
+
+
+def _unread_reason(report: dict) -> str | None:
+    """Why some Go code was not scanned, or None when it was read.
+
+    Type and syntax errors in files gosec did read are not failures: a scan
+    with no network reports every third-party import that way. Go's own tools
+    skip ``testdata`` folders, so a package there that can't be loaded doesn't
+    count either, unless no files were read at all.
+    """
+    # (package or file path, message)
+    errors = [
+        (path, item.get("error", ""))
+        for path, items in (report.get("Golang errors") or {}).items()
+        for item in items or []
+    ]
+    unread = [
+        error for path, error in errors
+        if error.startswith(_LOAD_FAILURES)
+        and "testdata" not in path.replace("\\", "/").split("/")
+    ]
+    if not unread and (report.get("Stats") or {}).get("files") == 0:
+        unread = [error for _, error in errors]
+    if not unread:
+        return None
+
+    for error in unread:
+        match = _GO_TOO_OLD.search(error)
+        if match:
+            return (
+                f"gosec could not read code that needs Go {match[1]} because "
+                f"it runs Go {match[2]}. Use a newer gosec."
+            )
+    detail = unread[0].rsplit("stderr: ", 1)[-1].strip().partition("\n")[0]
+    return (
+        "gosec could not read all the Go code. Fix this and scan again: "
+        f"{redact_high_risk_patterns(detail)[:250]}"
+    )
 
 
 def _glob_to_regex(pattern: str) -> str:
@@ -49,8 +102,8 @@ class GosecScanner:
     category = "sast"
     languages = ["go"]
     container_image = get_image("gosec")
-    # The securego/gosec image uses ENTRYPOINT ["gosec"]; the engine
-    # strips argv[0] for ENTRYPOINT-based images.
+    # The image's own ENTRYPOINT is a shell script. The engine overrides it
+    # with gosec (--entrypoint) and drops argv[0].
     container_entrypoint = "gosec"
 
     def scan(self, path: str, config: dict | None = None) -> ScanResult:
@@ -106,12 +159,23 @@ class GosecScanner:
             return None
         return parse_tool_version(["gosec", "-version"], r"Version:\s*(\S+)")
 
-    def parse_results(self, raw_output_path: Path) -> list[Finding]:
-        """Parse gosec JSON output into findings."""
+    def parse_results(self, raw_output_path: Path) -> list[Finding] | tuple:
+        """Parse gosec JSON output into findings.
+
+        When part of the code could not be read, returns the findings with
+        the metadata that marks the scan as failed.
+        """
         data = json.loads(
             raw_output_path.read_text(encoding="utf-8", errors="replace")
         )
-        return [self._parse_finding(item) for item in data.get("Issues", [])]
+        findings = [self._parse_finding(item) for item in data.get("Issues", [])]
+        reason = _unread_reason(data)
+        if reason is None:
+            return findings
+        return findings, {
+            "execution_failed": True,
+            "execution_failure_reason": reason,
+        }
 
     def _parse_finding(self, item: dict) -> Finding:
         """Convert a single gosec issue into a Finding.

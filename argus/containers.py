@@ -60,10 +60,9 @@ OFFICIAL_IMAGES = {
     # Pinned to a version tag: ``:stable`` moves on every upstream release
     # (v0.12.0, 2026-12-03), which breaks the tag@digest manifest check.
     "shellcheck": "koalaman/shellcheck-alpine:v0.12.0@sha256:6c27438a73fe4eefccc8ec6043f212f3fa13c29d7588abc24338ecd11c4245dd",
-    # gosec — Go-native SAST. The securego/gosec image tags ``:latest``
-    # mutably, so the digest pin below is the content-hash gate that
-    # protects us between Renovate-driven bumps.
-    "gosec": "securego/gosec:latest@sha256:2cf71ea78210c496c65e3a987576a9c8317b68e20f2960520b3f6f8f9f539be5",
+    # gosec — Go-native SAST. Published on ghcr.io; the Docker Hub
+    # securego/gosec repository stopped at 2.24.6.
+    "gosec": "ghcr.io/securego/gosec:2.31.0@sha256:14a4b22f6c669e131048604e336c0da7340da9af797acf8918e4a54fb7857305",
     # lint-terraform docker fallbacks. terraform fmt/validate run via
     # the official Hashicorp image; tflint via its official image.
     "terraform": "hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f",
