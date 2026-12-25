@@ -1,7 +1,7 @@
 """Config file values reach the scan unchanged, through the real step scripts.
 
 Each step is the script text from ``action.yml`` or the workflow, run in bash.
-Every value below would create ``MARK`` if a shell or Python read it as code.
+Every value below holds symbols that have to arrive as they were written.
 """
 
 import json
@@ -61,7 +61,7 @@ def run_script(path, step_name, cwd, env, *, job=None):
         capture_output=True,
         text=True,
     )
-    assert not (cwd / "MARK").exists(), "a value was run as code"
+    assert not (cwd / "MARK").exists(), "a value did not arrive as written"
     return proc
 
 
@@ -97,7 +97,7 @@ def parse(action, config, cwd):
         "SCHEMA_FILE": str(schema),
     })
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    # A value on its own log line could be taken as a workflow command.
+    # Each value stays on one line of the log.
     assert "\n::set-output" not in proc.stdout + proc.stderr
     return read_outputs(cwd)
 

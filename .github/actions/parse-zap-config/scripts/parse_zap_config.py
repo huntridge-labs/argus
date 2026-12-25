@@ -175,7 +175,7 @@ def validate_config_structure(config: dict, schema: dict) -> None:
 
 
 def one_line(value: Any) -> str:
-    """A config value for the job log, where each line can be a command."""
+    """A config value on one line of the job log."""
     return str(value).replace('\r', '\\r').replace('\n', '\\n')
 
 
