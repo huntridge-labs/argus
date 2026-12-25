@@ -8,6 +8,9 @@
 #   - Python 3.11+ available on the agent
 #   - Docker available on the agent
 #
+# The pipeline fails when a finding is at or above the threshold (exit code 1)
+# or, with no such finding, when a scanner could not run (exit code 2).
+#
 # Add this as azure-pipelines.yml or include as a template.
 
 trigger:
@@ -31,16 +34,18 @@ steps:
     inputs:
       versionSpec: '3.12'
 
-  - script: pip install pyyaml==6.0.5  # Will become: pip install argus-security
-    displayName: Install dependencies
+  - script: pip install argus-security==1.17.2
+    displayName: Install Argus
 
   - script: |
-      python -m argus scan \
+      SCAN_EXIT=0
+      argus scan \
         --format sarif --format json --format markdown \
         --output-dir ./argus-results \
         --output-vars ./argus-results/counts.env \
         --no-timestamp \
-        || true
+        --fail-on-scanner-error \
+        || SCAN_EXIT=$?
 
       # Export scan counts as pipeline variables
       if [ -f argus-results/counts.env ]; then
@@ -48,6 +53,9 @@ steps:
           echo "##vso[task.setvariable variable=$key]$value"
         done < argus-results/counts.env
       fi
+
+      # The publish and comment steps below still run when this fails
+      exit "$SCAN_EXIT"
     displayName: Run Argus scan
 
   - task: PublishBuildArtifacts@1
@@ -68,24 +76,12 @@ steps:
         exit 0
       fi
 
-      SUMMARY=$(cat argus-results/argus-summary.md)
-      COMMENT="## 🔒 Argus Security Scan Results\n\n${SUMMARY}"
-
       curl --silent --fail \
         -X POST \
         -H "Authorization: Bearer $(System.AccessToken)" \
         -H "Content-Type: application/json" \
-        -d "$(jq -n --arg content "$COMMENT" '{comments: [{parentCommentId: 0, content: $content, commentType: 1}], status: 1}')" \
+        -d "$(jq -n --rawfile content argus-results/argus-summary.md '{comments: [{parentCommentId: 0, content: $content, commentType: 1}], status: 1}')" \
         "$(System.CollectionUri)$(System.TeamProject)/_apis/git/repositories/$(Build.Repository.ID)/pullRequests/$(System.PullRequest.PullRequestId)/threads?api-version=7.1" \
         || echo "Failed to post PR comment"
     displayName: Post PR comment
     condition: and(always(), ne(variables['System.PullRequest.PullRequestId'], ''))
-
-  # Fail pipeline if findings exceed threshold
-  - script: |
-      if [ "$(passed)" = "false" ]; then
-        echo "##vso[task.logissue type=error]Security findings exceed severity threshold"
-        exit 1
-      fi
-    displayName: Check scan results
-    condition: always()
