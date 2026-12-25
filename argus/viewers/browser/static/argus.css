@@ -426,6 +426,9 @@ summary::-webkit-details-marker { display: none; }
 }
 #findings-target.is-loading { opacity: .5; transition: opacity .1s ease; pointer-events: none; }
 #findings-target > .muted-small { margin: 0 0 var(--s2); }
+.pager { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: var(--s2) var(--s4); margin: var(--s2) 0; font-size: var(--text-sm); }
+.pager a { color: var(--link); text-decoration: underline; }
+.pager > .muted { color: var(--fg-muted); }
 .export-menu { position: relative; margin: 0; border: 0; background: none; max-width: none; }
 .export-menu > summary {
   display: inline-flex; align-items: center; height: 2rem; padding: 0 .6rem; cursor: pointer;
@@ -495,14 +498,25 @@ tbody tr:hover td, tbody tr:has(.finding-detail[open]) td { background: var(--su
   font: 600 var(--text-xs) var(--font-mono); font-variant-numeric: tabular-nums;
 }
 @media (max-width: 720px) {
-  .toolbar { flex-direction: column; align-items: stretch; }
-  .export-menu[open] > .export-grid { left: 0; right: auto; }
+  /* Search on one line, the pickers on the next, then Reset and Export. */
+  .toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: var(--s2) var(--s3); align-items: end; }
+  .toolbar > .filter-bar { display: contents; }
+  .toolbar .filter-bar label { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; }
+  .toolbar .filter-bar .filter-search { grid-column: 1 / -1; }
+  .toolbar .filter-bar select, .toolbar .filter-search input { width: 100%; flex: none; }
+  .toolbar .filter-bar > a { grid-column: 1; align-self: center; }
+  /* The log page has a filter bar without a toolbar. */
   .filter-bar select { width: 100%; }
   .filter-bar label { flex: 1 1 100%; }
+  .toolbar > .export-menu { grid-column: -2; justify-self: end; }
+  .pager { justify-content: space-between; gap: var(--s2); }
+  .pager a { padding: var(--s2) 0; }
   .table-wrap thead { position: absolute; left: -9999px; }
   .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: auto; max-width: none; }
   .table-wrap tr { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--border); }
   .table-wrap td { padding: 1px 0; border: 0; }
+  .table-wrap td.is-empty { display: none; }
+  .table-wrap td[data-label]::before { content: attr(data-label) ": "; font-family: var(--font-body); color: var(--fg-muted); }
   .table-wrap td.col-loc { direction: ltr; white-space: normal; overflow-wrap: anywhere; }
   .table-wrap td.col-sev, .table-wrap td.col-id, .table-wrap td.risk-cell { display: inline-block; margin-right: var(--s2); width: auto; }
   .table-wrap td.col-title { min-width: 0; width: auto; }

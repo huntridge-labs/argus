@@ -6,8 +6,10 @@
   markup.
 
   Context:
-    - visible   : iterable of Finding
-    - total     : int
+    - visible   : the findings on this page
+    - matched   : how many match the filters, on all pages
+    - total     : how many are in the scan
+    - pager     : row numbers and links, see ``_pager`` in app.py
     - view      : dict with filter + sort selections (sort key is
                   one of severity_asc/_desc, id/_desc, location/_desc,
                   scanner/_desc); used to build header links that
@@ -63,9 +65,29 @@
   <th aria-sort="{{ aria }}"><a class="sort-link" href="/findings?{{ params | join('&') }}">{{ label }}<span class="sort-glyph">{{ glyph }}</span></a></th>
 {%- endmacro -%}
 
+{%- macro page_links(pager, where) -%}
+  {%- if pager and pager.pages > 1 %}
+  <nav class="pager" aria-label="Pages, {{ where }} the table">
+    {%- for label, url in [('First', pager.first_url), ('Previous', pager.previous_url)] %}
+    {% if url %}<a href="{{ url }}">{{ label }}</a>{% else %}<span class="muted">{{ label }}</span>{% endif %}
+    {%- endfor %}
+    <span aria-current="page">Page {{ pager.number }} of {{ pager.pages }}</span>
+    {%- for label, url in [('Next', pager.next_url), ('Last', pager.last_url)] %}
+    {% if url %}<a href="{{ url }}">{{ label }}</a>{% else %}<span class="muted">{{ label }}</span>{% endif %}
+    {%- endfor %}
+  </nav>
+  {%- endif -%}
+{%- endmacro -%}
+
 <p class="muted-small">
-  Showing <strong>{{ visible|length }}</strong> of {{ total }} findings.
+  {% if pager and pager.pages > 1 -%}
+  Showing <strong>{{ '{:,}'.format(pager.first) }} to {{ '{:,}'.format(pager.last) }}</strong> of {{ '{:,}'.format(matched) }}
+  {%- if matched == total %} findings.{% else %} matches. The scan has {{ '{:,}'.format(total) }} findings.{% endif %}
+  {%- else -%}
+  Showing <strong>{{ matched }}</strong> of {{ '{:,}'.format(total) }} findings.
+  {%- endif %}
 </p>
+{{ page_links(pager, 'above') }}
 
 {% if visible %}
   <div class="table-wrap">
@@ -129,7 +151,7 @@
             </details>
           </td>
           {% if show_columns.package %}
-            <td class="col-pkg">
+            <td class="col-pkg{% if not f.metadata.package %} is-empty{% endif %}" data-label="Package">
               {% if f.metadata.package %}
                 <code>{{ f.metadata.package }}@{{ f.metadata.installed_version or '?' }}</code>
               {% else %}
@@ -137,15 +159,16 @@
               {% endif %}
             </td>
           {% endif %}
-          {% if show_columns.fix %}<td class="col-fix">{{ f.metadata.fixed_version or '—' }}</td>{% endif %}
-          <td class="col-loc" title="{{ f.location or '' }}"><bdi><code>{{ f.location or '—' }}</code></bdi></td>
-          <td class="col-scanner">{{ f.scanner or '—' }}</td>
-          {% if show_columns.sbom %}<td class="col-sbom">{{ f.metadata.sbom_source or '—' }}</td>{% endif %}
+          {% if show_columns.fix %}<td class="col-fix{% if not f.metadata.fixed_version %} is-empty{% endif %}" data-label="Fixed in">{{ f.metadata.fixed_version or '—' }}</td>{% endif %}
+          <td class="col-loc{% if not f.location %} is-empty{% endif %}" title="{{ f.location or '' }}"><bdi><code>{{ f.location or '—' }}</code></bdi></td>
+          <td class="col-scanner{% if not f.scanner %} is-empty{% endif %}" data-label="Scanner">{{ f.scanner or '—' }}</td>
+          {% if show_columns.sbom %}<td class="col-sbom{% if not f.metadata.sbom_source %} is-empty{% endif %}" data-label="Source SBOM">{{ f.metadata.sbom_source or '—' }}</td>{% endif %}
         </tr>
       {% endfor %}
     </tbody>
   </table>
   </div>
+  {{ page_links(pager, 'below') }}
 {% else %}
   <div class="placeholder">
     {% if total %}

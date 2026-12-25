@@ -112,6 +112,9 @@ URLs are bookmarkable:
 http://localhost:8080/findings?scan=/path/to/results&min_severity=high&product=BVMS.spdx
 ```
 
+The table shows 100 findings at a time. Use the page links above and below it.
+Filters, sorting and exports cover all pages.
+
 JS-enhanced sessions get live filter updates without a page reload; non-JS
 clients see the same content via a plain form submit (Apply button is the
 fallback).

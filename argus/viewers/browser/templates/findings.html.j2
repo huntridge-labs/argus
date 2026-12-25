@@ -22,6 +22,9 @@
     {%- if scan_param -%}
       <input type="hidden" name="scan" value="{{ scan_param }}" />
     {%- endif -%}
+    {%- if view.sort != 'severity_desc' %}
+      <input type="hidden" name="sort" value="{{ view.sort }}" />
+    {%- endif %}
 
     <label class="filter-search">
       Search:
