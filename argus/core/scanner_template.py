@@ -100,6 +100,24 @@ def id_list(value: str | list | tuple | None) -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
+def exit_code_failure(scanner, returncode: int, stderr: str) -> dict:
+    """Metadata that fails a scan whose tool exited in error.
+
+    Only scanners that declare ``ok_exit_codes`` are checked, so a report
+    left behind by a failing run is not read as a finished scan.
+    """
+    ok = getattr(scanner, "ok_exit_codes", None)
+    if ok is None or returncode in ok:
+        return {}
+    return {
+        "execution_failed": True,
+        "execution_failure_reason": (
+            f"{scanner.name} exited with an error (exit={returncode}). "
+            f"stderr: {(stderr or '').strip()[:400]}"
+        ),
+    }
+
+
 class _SubprocessScanner(Protocol):
     """Structural protocol the template expects of the scanner argument."""
 

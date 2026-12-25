@@ -18,10 +18,10 @@ from pathlib import Path
 
 from argus.containers import get_image
 from argus.core.models import Finding, ScanResult, Severity
-from argus.core.scanner_template import workspace_file
+from argus.core.scanner_template import exit_code_failure, workspace_file
 
 from argus.core.sbom_coverage import grype_coverage
-from argus.scanners._vuln_parsers import parse_grype_report
+from argus.scanners._vuln_parsers import load_report, parse_grype_report
 
 
 class GrypeScanner:
@@ -34,6 +34,8 @@ class GrypeScanner:
     container_image = get_image("grype")
     supports_sbom = True
     supports_vex = True
+    # 2 means a finding reached ``fail-on-severity`` in a Grype config file.
+    ok_exit_codes = (0, 2)
 
     def container_args(self, config: dict | None = None) -> list[str]:
         """Container args for ``anchore/grype``.
@@ -111,8 +113,17 @@ class GrypeScanner:
                         "returncode": result.returncode,
                     },
                 )
-            parsed = self.parse_results(output_file)
-            findings, extra = parsed if isinstance(parsed, tuple) else (parsed, {})
+            try:
+                findings, extra = self.parse_results(output_file)
+            except (OSError, ValueError) as exc:
+                findings, extra = [], {
+                    "parse_failed": True,
+                    "parse_failure_reason": f"{type(exc).__name__}: {exc}",
+                }
+            failure = exit_code_failure(self, result.returncode, result.stderr)
+            if failure:
+                extra.pop("parse_failed", None)
+                extra.pop("parse_failure_reason", None)
             return ScanResult(
                 scanner=self.name,
                 findings=findings,
@@ -120,6 +131,7 @@ class GrypeScanner:
                     "returncode": result.returncode,
                     "sbom_path": str(sbom_path),
                     **extra,
+                    **failure,
                 },
             )
 
@@ -159,12 +171,7 @@ class GrypeScanner:
         returns a list of Finding; engine.py:_run_in_container is where
         the metadata gets attached.
         """
-        try:
-            data = json.loads(Path(raw_output_path).read_text(encoding="utf-8", errors="replace"))
-        except (json.JSONDecodeError, OSError):
-            return []
-        if not isinstance(data, dict):
-            return []
+        data = load_report(raw_output_path)
         matches = data.get("matches") or []
         # Surface the "unknown source" signal via a module-level warning
         # plus the parse_results (list, extra) tuple convention the engine
