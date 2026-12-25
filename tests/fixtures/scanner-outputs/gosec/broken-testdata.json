@@ -1,0 +1,59 @@
+{
+	"Golang errors": {
+		"/workspace/testdata/mod": [
+			{
+				"line": 0,
+				"column": 0,
+				"error": "loading files from package \"/workspace/testdata/mod\": err: exit status 1: stderr: go: go.mod requires go \u003e= 1.99.0 (running go 1.25.5; GOTOOLCHAIN=local)\n"
+			}
+		],
+		"/workspace/testdata/two": [
+			{
+				"line": 0,
+				"column": 0,
+				"error": "importing dir \"/workspace/testdata/two\": found packages a (a.go) and b (b.go) in /workspace/testdata/two"
+			}
+		]
+	},
+	"Issues": [
+		{
+			"severity": "MEDIUM",
+			"confidence": "HIGH",
+			"cwe": {
+				"id": "328",
+				"url": "https://cwe.mitre.org/data/definitions/328.html"
+			},
+			"rule_id": "G401",
+			"details": "Use of weak cryptographic primitive",
+			"file": "/workspace/main.go",
+			"code": "8: func main() {\n9: \tfmt.Println(md5.Sum([]byte(\"x\")))\n10: }\n",
+			"line": "9",
+			"column": "14",
+			"nosec": false,
+			"suppressions": null
+		},
+		{
+			"severity": "MEDIUM",
+			"confidence": "HIGH",
+			"cwe": {
+				"id": "327",
+				"url": "https://cwe.mitre.org/data/definitions/327.html"
+			},
+			"rule_id": "G501",
+			"details": "Blocklisted import crypto/md5: weak cryptographic primitive",
+			"file": "/workspace/main.go",
+			"code": "3: import (\n4: \t\"crypto/md5\"\n5: \t\"fmt\"\n",
+			"line": "4",
+			"column": "2",
+			"nosec": false,
+			"suppressions": null
+		}
+	],
+	"Stats": {
+		"files": 1,
+		"lines": 10,
+		"nosec": 0,
+		"found": 2
+	},
+	"GosecVersion": "2.31.0"
+}

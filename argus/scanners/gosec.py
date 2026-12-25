@@ -50,16 +50,23 @@ def _unread_reason(report: dict) -> str | None:
     """Why some Go code was not scanned, or None when it was read.
 
     Type and syntax errors in files gosec did read are not failures: a scan
-    with no network reports every third-party import that way.
+    with no network reports every third-party import that way. Go's own tools
+    skip ``testdata`` folders, so a package there that can't be loaded doesn't
+    count either, unless no files were read at all.
     """
+    # (package or file path, message)
     errors = [
-        item.get("error", "")
-        for items in (report.get("Golang errors") or {}).values()
+        (path, item.get("error", ""))
+        for path, items in (report.get("Golang errors") or {}).items()
         for item in items or []
     ]
-    unread = [e for e in errors if e.startswith(_LOAD_FAILURES)]
+    unread = [
+        error for path, error in errors
+        if error.startswith(_LOAD_FAILURES)
+        and "testdata" not in path.replace("\\", "/").split("/")
+    ]
     if not unread and (report.get("Stats") or {}).get("files") == 0:
-        unread = errors
+        unread = [error for _, error in errors]
     if not unread:
         return None
 

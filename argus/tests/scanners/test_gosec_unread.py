@@ -24,6 +24,11 @@ CASES = [
     ("two-packages-one-dir.json", 0, True),
     ("missing-deps.json", 2, False),
     ("syntax-errors.json", 2, False),
+    # Go's own tools skip testdata, so a broken package there doesn't count,
+    # unless nothing at all was read.
+    ("broken-testdata.json", 2, False),
+    ("broken-testdata-and-unread.json", 2, True),
+    ("only-broken-testdata.json", 0, True),
 ]
 
 
