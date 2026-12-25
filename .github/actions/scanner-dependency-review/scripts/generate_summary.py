@@ -38,6 +38,7 @@ def generate_dependency_review_summary(
     github_server_url,
     github_repo,
     github_run_id,
+    failed="false",
 ):
     """Generate dependency-review summary markdown."""
     output_path = Path(output_file)
@@ -68,6 +69,10 @@ def generate_dependency_review_summary(
             f.write("\n")
             f.write("Dependency Review requires a pull request context to compare dependency changes. ")
             f.write("Use `scanner-osv` for dependency scanning outside of PRs.\n")
+        elif failed == "true":
+            f.write("**Status:** ❌ Not checked\n")
+            f.write("\n")
+            f.write("The dependency review results could not be read. See the job log.\n")
         elif total == 0 and license_violations == 0:
             f.write("**Status:** ✅ No issues found\n")
             f.write("\n")
@@ -211,6 +216,7 @@ def main():
     parser.add_argument("--github-server-url", default="https://github.com")
     parser.add_argument("--github-repo", default="")
     parser.add_argument("--github-run-id", default="0")
+    parser.add_argument("--failed", default="false")
 
     args = parser.parse_args()
 
@@ -227,6 +233,7 @@ def main():
         args.github_server_url,
         args.github_repo,
         args.github_run_id,
+        args.failed,
     )
 
 

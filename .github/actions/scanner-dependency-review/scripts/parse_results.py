@@ -28,9 +28,11 @@ def parse_vulnerable_changes(json_str):
     counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0}
     vulns_out = []
 
-    changes = _safe_parse_json(json_str)
-    if not isinstance(changes, list):
+    changes = _parse_json(json_str)
+    if changes is None:
         return _empty_counts()
+    if not isinstance(changes, list):
+        raise ValueError("vulnerable-changes is not a list")
 
     for change in changes:
         if not isinstance(change, dict):
@@ -82,12 +84,25 @@ def parse_vulnerable_changes(json_str):
 def parse_license_changes(json_str):
     """Parse the invalid-license-changes JSON string.
 
+    The review action reports an object with ``forbidden``, ``unresolved`` and
+    ``unlicensed`` lists. The first two fail its own check and are counted. It
+    only warns about packages with no license at all.
+
     Returns:
         dict with keys: count, violations (list of dicts).
     """
-    changes = _safe_parse_json(json_str)
-    if not isinstance(changes, list):
+    changes = _parse_json(json_str)
+    if changes is None:
         return {"count": 0, "violations": []}
+    if isinstance(changes, dict):
+        groups = [changes.get("forbidden"), changes.get("unresolved")]
+        if not all(isinstance(group, list) for group in groups):
+            raise ValueError(
+                "invalid-license-changes has no forbidden and unresolved lists"
+            )
+        changes = groups[0] + groups[1]
+    if not isinstance(changes, list):
+        raise ValueError("invalid-license-changes is not an object or a list")
 
     violations = []
     for change in changes:
@@ -104,14 +119,15 @@ def parse_license_changes(json_str):
     return {"count": len(violations), "violations": violations}
 
 
-def _safe_parse_json(json_str):
-    """Safely parse a JSON string, returning None on failure."""
+def _parse_json(json_str):
+    """Parse a JSON string; None when the review step set no value.
+
+    Raises:
+        ValueError: the value is not JSON.
+    """
     if not json_str or json_str.strip() == "":
         return None
-    try:
-        return json.loads(json_str)
-    except (json.JSONDecodeError, TypeError):
-        return None
+    return json.loads(json_str)
 
 
 def _empty_counts():
