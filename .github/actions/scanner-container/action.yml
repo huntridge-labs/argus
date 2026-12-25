@@ -94,7 +94,7 @@ runs:
       # internal test-actions runs (where the argus repo is the consumer
       # checkout) and for external consumers (where the composite's own
       # checkout under $GITHUB_ACTION_PATH is the SDK source).
-      run: pip install "${{ github.action_path }}/../../.."
+      run: python "${{ github.action_path }}/../setup-argus/install.py"
 
     - name: Authenticate to container registry
       if: inputs.registry_username != '' && inputs.registry_password != ''

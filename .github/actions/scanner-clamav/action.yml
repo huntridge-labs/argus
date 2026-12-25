@@ -75,7 +75,7 @@ runs:
       # checkout) and for external consumers (where the composite's own
       # checkout under ``$GITHUB_ACTION_PATH`` is the SDK source). See
       # scanner-container/action.yml for the original rationale.
-      run: pip install "${{ github.action_path }}/../../.."
+      run: python "${{ github.action_path }}/../setup-argus/install.py"
 
     - name: Run ClamAV via Argus SDK
       id: scan

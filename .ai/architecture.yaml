@@ -763,8 +763,8 @@ data_flow:
     steps:
     - id: install
       label: Install the SDK
-      detail: pip install from the action's own checkout ($GITHUB_ACTION_PATH/../../..), so the SDK version always
-        matches the action tag.
+      detail: setup-argus/install.py installs the action's own checkout, so the SDK version always matches
+        the action tag. Dependencies come from uv.lock, with checksums.
     - id: scan
       label: argus scan <name>
       detail: Runs the SDK with --format sarif --format json --format markdown and --output-vars counts.env.
