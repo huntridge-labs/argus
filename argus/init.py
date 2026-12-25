@@ -7,6 +7,8 @@ a tailored argus.yml with the right scanners enabled.
 import sys
 from pathlib import Path
 
+from argus.container_runtime import runtime_cmd, runtime_state
+
 # Banner displayed on init.
 # Source of truth: img/argus_logo.txt (editable without code changes).
 _LOGO_PATH = Path(__file__).resolve().parent.parent / "img" / "argus_logo.txt"
@@ -100,9 +102,10 @@ def run_init(
     config_path.write_text(config_content, encoding="utf-8")
 
     enabled_scanners = _extract_enabled_scanners(config_content)
-    readiness = _check_local_readiness(enabled_scanners)
+    runtime = runtime_state()
+    readiness = _check_local_readiness(enabled_scanners, runtime)
 
-    _print_summary(signals, config_path, readiness=readiness)
+    _print_summary(signals, config_path, readiness=readiness, runtime=runtime)
 
     return EXIT_SUCCESS
 
@@ -129,7 +132,9 @@ def _extract_enabled_scanners(config_content: str) -> list[str]:
     return enabled
 
 
-def _check_local_readiness(scanner_names: list[str]) -> dict[str, int] | None:
+def _check_local_readiness(
+    scanner_names: list[str], runtime: str | None = None,
+) -> dict[str, int] | None:
     """Return a {local, container, missing} bucket summary, or None when unavailable.
 
     Catches ImportError only — readiness check is best-effort and an
@@ -143,7 +148,7 @@ def _check_local_readiness(scanner_names: list[str]) -> dict[str, int] | None:
         from argus.preflight.tool_check import check_scanner_readiness, summarize
     except ImportError:
         return None
-    statuses = check_scanner_readiness(scanner_names, backend="auto")
+    statuses = check_scanner_readiness(scanner_names, backend="auto", runtime=runtime)
     return summarize(statuses)
 
 
@@ -378,13 +383,10 @@ def generate_config(signals: dict[str, list[str]]) -> str:
     if "container" in signals:
         evidence = signals["container"][0]
         lines.append(f"  # Detected: container files ({evidence})")
-        # Pre-fix, this said "Run with: argus scan container --discover",
-        # which contradicted the "just run argus scan" workflow the rest
-        # of init nudges users toward. Set ``containers.discover`` below
-        # so plain ``argus scan`` picks up Dockerfiles in this project
-        # (issue #170).
-        lines.append("  container:")
-        lines.append("    enabled: true")
+        # No `scanners.container` entry: without an `image_ref` it fails on
+        # every plain `argus scan` (#170). `argus scan container` reads the
+        # `containers:` block, which takes any number of images.
+        lines.append("  # To scan images, fill in `containers:` below and run: argus scan container")
         lines.append("")
     else:
         lines.append("  # container:")
@@ -446,19 +448,11 @@ def generate_config(signals: dict[str, list[str]]) -> str:
     lines.append("")
 
     # ── Top-level container sources ────────────────────────
-    # When ``scanners.container.enabled: true``, the engine needs at
-    # least one source — either ``containers.images:`` (explicit refs)
-    # or ``containers.discover:`` (find Dockerfiles under a path).
-    # Without either, the container scanner reports a partial failure
-    # via PhaseResult instead of silently passing (issue #170). Emit a
-    # commented-out template so users can opt in by uncommenting.
     if "container" in signals:
-        lines.append("# Container sources for `scanners.container.enabled: true`.")
-        lines.append("# Uncomment ONE (or both) — argus needs at least one to scan.")
+        lines.append("# Images for `argus scan container`. Keep discover, images, or both.")
         lines.append("# containers:")
         lines.append("#   discover: true             # find Dockerfiles and build them")
         lines.append("#   search_paths: [\".\"]       # where to look (default: scan root)")
-        lines.append("#   # OR")
         lines.append("#   images:")
         lines.append("#     - name: myapp")
         lines.append("#       image: ghcr.io/your-org/myapp:latest")
@@ -523,6 +517,7 @@ def _print_summary(
     signals: dict[str, list[str]],
     config_path: Path,
     readiness: dict[str, int] | None = None,
+    runtime: str = "running",
 ) -> None:
     """Print a polished summary of what was created and next steps."""
     G = "\033[32m"
@@ -548,6 +543,16 @@ def _print_summary(
             f"    {D}-{R} {local} ready locally, {container} via container, "
             f"{Y if missing else G}{missing} missing{R}"
         )
+        if missing and runtime == "stopped":
+            print(
+                f"    {D}-{R} {Y}{runtime_cmd()} is installed but not running. "
+                f"Start it before you scan.{R}"
+            )
+        elif missing and runtime == "absent":
+            print(
+                f"    {D}-{R} {Y}Most scanners run in containers. "
+                f"Install Docker, Podman or nerdctl.{R}"
+            )
         if missing:
             print(
                 f"    {D}-{R} {Y}Run {G}argus validate --check-tools{Y} "
