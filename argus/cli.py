@@ -1010,7 +1010,8 @@ def _build_scan_parser(subparsers: argparse._SubParsersAction, parent: argparse.
              "A name like 'build' matches a whole file or folder name at any "
              "depth (not 'builder.py'); 'src/vendor' matches whole folders in "
              "a row; a leading '/' anchors to the scan root. "
-             "Added on top of .gitignore, .dockerignore, and built-in defaults.",
+             "Added on top of .gitignore, .dockerignore, and built-in defaults. "
+             "A .dockerignore line that matches everything ('*') excludes nothing.",
     )
     scan_parser.add_argument(
         "--no-default-excludes",
