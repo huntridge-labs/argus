@@ -164,7 +164,7 @@ jobs:
           echo "Generated matrix: $MATRIX_JSON"
 
           # Validate JSON syntax
-          if ! echo "$MATRIX_JSON" | python3 -m json.tool > /dev/null 2>&1; then
+          if ! echo "$MATRIX_JSON" | python3 -I -m json.tool > /dev/null 2>&1; then
             echo "Error: Invalid JSON generated: $MATRIX_JSON"
             echo "Falling back to default languages"
             MATRIX_JSON='["python","javascript"]'

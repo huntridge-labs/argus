@@ -1,7 +1,7 @@
 # Trivy IaC Scanner - Reusable Workflow
 #
 # Runs the Trivy IaC scanner via the argus Python CLI.
-# Equivalent to: python -m argus scan trivy-iac
+# Equivalent to: python -P -m argus scan trivy-iac
 #
 # For GHES users: Use the composite action directly instead of this workflow.
 # See: examples/github-enterprise/infrastructure-scanning.yml
@@ -67,7 +67,7 @@ jobs:
 
       - name: Run scan
         run: |
-          python -m argus scan trivy-iac \
+          python -P -m argus scan trivy-iac \
             --path "$SCAN_PATH" \
             --severity-threshold "$SEVERITY_THRESHOLD" \
             --format terminal --format sarif --format json --format markdown \

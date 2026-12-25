@@ -130,7 +130,7 @@ jobs:
       - name: Run scan
         run: |
           # Build argus scan zap command based on matrix config
-          ARGUS_CMD="python -m argus scan zap"
+          ARGUS_CMD="python -P -m argus scan zap"
 
           if [ -n "$TARGET_URL" ]; then
             ARGUS_CMD="$ARGUS_CMD --target $TARGET_URL"

@@ -124,7 +124,7 @@ runs:
 
         # SDK auto-discovers argus.yml if present; works without one too
         SCAN_EXIT=0
-        python -m argus scan container \
+        python -P -m argus scan container \
           --image "$IMAGE_REF" \
           --scanners "$SCANNERS" \
           --format json --format markdown --format sarif \

@@ -1,7 +1,7 @@
 # ZAP DAST Scanner - Reusable Workflow
 #
 # Runs the ZAP DAST scanner via the argus Python CLI.
-# Equivalent to: python -m argus scan zap --target <url>
+# Equivalent to: python -P -m argus scan zap --target <url>
 #
 # For GHES users: Use the composite action directly instead of this workflow.
 # See: examples/github-enterprise/dast-scanning.yml
@@ -202,7 +202,7 @@ jobs:
       - name: Run scan
         run: |
           # Build argus scan zap command based on scan mode
-          ARGUS_CMD="python -m argus scan zap"
+          ARGUS_CMD="python -P -m argus scan zap"
 
           if [ -n "$TARGET_URL" ]; then
             ARGUS_CMD="$ARGUS_CMD --target $TARGET_URL"

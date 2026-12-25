@@ -476,7 +476,7 @@ jobs:
           fi
 
           SCAN_EXIT=0
-          python -m argus scan container \
+          python -P -m argus scan container \
             --image "$ARGUS_IMAGE_REF" \
             --scanners "$ARGUS_SCANNERS" \
             "${PLATFORM_ARGS[@]}" \
@@ -600,7 +600,7 @@ jobs:
           fi
 
           SCAN_EXIT=0
-          python -m argus scan container \
+          python -P -m argus scan container \
             --image "$ARGUS_IMAGE_REF" \
             --scanners "$ARGUS_SCANNERS" \
             "${PLATFORM_ARGS[@]}" \

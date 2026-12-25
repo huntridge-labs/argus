@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path
 
 from argus.containers import get_image
-from argus.core.linter_template import FileDiscoveryScanner
+from argus.core.linter_template import FileDiscoveryScanner, file_args
 from argus.core.models import Finding, Severity
 from argus.core.version import parse_tool_version
 
@@ -53,7 +53,7 @@ class HadolintLinter(FileDiscoveryScanner):
             cmd.extend(["--config", config_file])
         for rule in config.get("ignore_rules", []) or []:
             cmd.extend(["--ignore", rule])
-        cmd.extend(str(p) for p in files)
+        cmd.extend(file_args(files))
         return cmd
 
     def _build_container_args(

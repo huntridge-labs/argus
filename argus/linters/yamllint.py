@@ -179,7 +179,7 @@ class YamllintLinter:
                 "retrying via 'python -m yamllint'",
                 exc,
             )
-            fallback_cmd = [sys.executable, "-m", "yamllint"] + cmd[1:]
+            fallback_cmd = [sys.executable, "-P", "-m", "yamllint"] + cmd[1:]
             return subprocess.run(
                 fallback_cmd,
                 capture_output=True,

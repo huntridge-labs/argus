@@ -152,12 +152,12 @@ runs:
 
           echo "$RESULTS" > dependency-review-reports/dependency-review-results.json
 
-          CRITICAL=$(echo "$RESULTS" | python3 -c "import sys, json; d=json.load(sys.stdin); print(d['vulnerability_counts']['critical'])")
-          HIGH=$(echo "$RESULTS" | python3 -c "import sys, json; d=json.load(sys.stdin); print(d['vulnerability_counts']['high'])")
-          MEDIUM=$(echo "$RESULTS" | python3 -c "import sys, json; d=json.load(sys.stdin); print(d['vulnerability_counts']['medium'])")
-          LOW=$(echo "$RESULTS" | python3 -c "import sys, json; d=json.load(sys.stdin); print(d['vulnerability_counts']['low'])")
+          CRITICAL=$(echo "$RESULTS" | python3 -I -c "import sys, json; d=json.load(sys.stdin); print(d['vulnerability_counts']['critical'])")
+          HIGH=$(echo "$RESULTS" | python3 -I -c "import sys, json; d=json.load(sys.stdin); print(d['vulnerability_counts']['high'])")
+          MEDIUM=$(echo "$RESULTS" | python3 -I -c "import sys, json; d=json.load(sys.stdin); print(d['vulnerability_counts']['medium'])")
+          LOW=$(echo "$RESULTS" | python3 -I -c "import sys, json; d=json.load(sys.stdin); print(d['vulnerability_counts']['low'])")
           TOTAL=$((CRITICAL + HIGH + MEDIUM + LOW))
-          LICENSE_VIOLATIONS=$(echo "$RESULTS" | python3 -c "import sys, json; d=json.load(sys.stdin); print(d['license_violations']['count'])")
+          LICENSE_VIOLATIONS=$(echo "$RESULTS" | python3 -I -c "import sys, json; d=json.load(sys.stdin); print(d['license_violations']['count'])")
 
           echo "scan_status=$([ $TOTAL -gt 0 ] || [ $LICENSE_VIOLATIONS -gt 0 ] && echo 'vulnerable' || echo 'clean')" >> $GITHUB_OUTPUT
         else

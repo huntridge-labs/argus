@@ -102,7 +102,7 @@ runs:
         # 2 = tool error (flake8/argus itself crashed). Capture combined
         # output so a crash can be echoed into the console AND the summary.
         set +e
-        python -m argus scan lint-python \
+        python -P -m argus scan lint-python \
           --path "${SCAN_PATH}" \
           --severity-threshold "${SEVERITY}" \
           --format sarif --format json --format markdown \

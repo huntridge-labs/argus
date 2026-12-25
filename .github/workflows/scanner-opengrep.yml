@@ -1,7 +1,7 @@
 # OpenGrep SAST Scanner - Reusable Workflow
 #
 # Runs the OpenGrep scanner via the argus Python CLI.
-# Equivalent to: python -m argus scan opengrep
+# Equivalent to: python -P -m argus scan opengrep
 #
 # For GHES users: Use the composite action directly instead of this workflow.
 # See: examples/github-enterprise/sast-only.yml
@@ -72,7 +72,7 @@ jobs:
 
       - name: Run scan
         run: |
-          python -m argus scan opengrep \
+          python -P -m argus scan opengrep \
             --path "$SCAN_PATH" \
             --severity-threshold "$SEVERITY_THRESHOLD" \
             --format terminal --format sarif --format json --format markdown \

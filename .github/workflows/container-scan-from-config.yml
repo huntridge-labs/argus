@@ -149,7 +149,7 @@ jobs:
           # scan exit code so the markdown is copied even when findings fail
           # the severity gate, then re-exit with it.
           SCAN_EXIT=0
-          python -m argus scan container \
+          python -P -m argus scan container \
             --image "$ARGUS_IMAGE_REF" \
             --scanners "$ARGUS_SCANNERS" \
             --severity-threshold "$ARGUS_FAIL_ON_SEVERITY" \

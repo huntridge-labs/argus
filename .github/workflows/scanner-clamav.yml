@@ -1,7 +1,7 @@
 # ClamAV Malware Scanner - Reusable Workflow
 #
 # Runs the ClamAV scanner via the argus Python CLI.
-# Equivalent to: python -m argus scan clamav
+# Equivalent to: python -P -m argus scan clamav
 #
 # For GHES users: Use the composite action directly instead of this workflow.
 # See: examples/github-enterprise/all-scanners.yml
@@ -67,7 +67,7 @@ jobs:
 
       - name: Run scan
         run: |
-          python -m argus scan clamav \
+          python -P -m argus scan clamav \
             --path "$SCAN_PATH" \
             --severity-threshold "$SEVERITY_THRESHOLD" \
             --format terminal --format sarif --format json --format markdown \

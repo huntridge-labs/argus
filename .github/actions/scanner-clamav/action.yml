@@ -1,7 +1,7 @@
 name: 'ClamAV Malware Scanner'
 description: |
   Run ClamAV malware scanning and generate reports.
-  Delegates to the Argus SDK (`python -m argus scan clamav`) for scanning,
+  Delegates to the Argus SDK (`python -P -m argus scan clamav`) for scanning,
   parsing, and report generation. The SDK automatically handles tool sourcing
   via Docker container when ClamAV is not installed locally (`execution.backend: auto`).
 
@@ -97,7 +97,7 @@ runs:
 
         # SDK auto-discovers argus.yml if present; works without one too
         SCAN_EXIT=0
-        python -m argus scan clamav \
+        python -P -m argus scan clamav \
           --path "${SCAN_PATH}" \
           --severity-threshold "${FAIL_ON_SEVERITY:-none}" \
           --format sarif --format json --format markdown \

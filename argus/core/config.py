@@ -374,6 +374,11 @@ def _parse_severity(value: str | None) -> Optional[Severity]:
     return Severity.from_string(str(value))
 
 
+def _as_path(value: object) -> object:
+    """Put ``./`` in front of a path that starts with a dash."""
+    return f"./{value}" if isinstance(value, str) and value.startswith("-") else value
+
+
 def _parse_scanner_config(raw: dict) -> ScannerConfig:
     """Build a ScannerConfig from a raw dict."""
     known_keys = {"enabled", "path", "severity_threshold", "config_file"}
@@ -381,7 +386,7 @@ def _parse_scanner_config(raw: dict) -> ScannerConfig:
 
     return ScannerConfig(
         enabled=raw.get("enabled", True),
-        path=raw.get("path", "."),
+        path=_as_path(raw.get("path", ".")),
         severity_threshold=_parse_severity(raw.get("severity_threshold")),
         config_file=raw.get("config_file"),
         extra=extra,

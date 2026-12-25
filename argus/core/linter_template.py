@@ -42,6 +42,7 @@ Template" section + ADR-020 in `.ai/decisions.yaml`.
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -88,6 +89,12 @@ def discover_files(
                 continue
             found.add(p)
     return sorted(found)
+
+
+def file_args(files: Sequence[Path]) -> list[str]:
+    """The files as arguments, with ``./`` in front of a name that starts with a
+    dash. ``Path`` drops a ``./``, so this has to happen last."""
+    return [os.path.join(os.curdir, p) if str(p).startswith("-") else str(p) for p in files]
 
 
 def build_docker_command(

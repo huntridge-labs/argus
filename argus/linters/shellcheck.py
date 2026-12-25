@@ -24,7 +24,7 @@ import subprocess
 from pathlib import Path
 
 from argus.containers import get_image
-from argus.core.linter_template import FileDiscoveryScanner, discover_files
+from argus.core.linter_template import FileDiscoveryScanner, discover_files, file_args
 from argus.core.models import Finding, ScanResult, Severity
 from argus.core.version import parse_tool_version
 
@@ -231,7 +231,7 @@ class ShellcheckLinter(FileDiscoveryScanner):
             cmd.extend(["--severity", severity])
         for code in config.get("exclude_codes", []) or []:
             cmd.extend(["--exclude", str(code)])
-        cmd.extend(str(p) for p in files)
+        cmd.extend(file_args(files))
         return cmd
 
     def _build_container_args(

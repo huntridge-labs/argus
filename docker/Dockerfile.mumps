@@ -75,10 +75,10 @@ ENV PYTHONPATH=/opt/argus
 # Expose an ``argus`` command on PATH. The engine's container runner sets
 # ``--entrypoint argus`` (matching every other scanner, whose
 # container_entrypoint is a real binary on PATH). This image runs Argus
-# from source via ``python -m argus``, so a tiny shim makes ``argus``
+# from source via ``python -P -m argus``, so a tiny shim makes ``argus``
 # resolve for both the engine and a manual
 # ``docker run <image> scan mumps ...``.
-RUN printf '#!/bin/sh\nexec python -m argus "$@"\n' > /usr/local/bin/argus \
+RUN printf '#!/bin/sh\nexec python -P -m argus "$@"\n' > /usr/local/bin/argus \
     && chmod +x /usr/local/bin/argus
 
 USER argus

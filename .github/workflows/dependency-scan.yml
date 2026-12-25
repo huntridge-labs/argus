@@ -7,7 +7,7 @@
 # compatibility and will be removed in a future release.
 #
 # COMPOUND WRAPPER: Runs OSV (via argus CLI) + Dependency Review scanners in parallel.
-# OSV scanning: argus/scanners/osv.py (invoked via `python -m argus scan osv`)
+# OSV scanning: argus/scanners/osv.py (invoked via `python -P -m argus scan osv`)
 # Dependency Review: .github/actions/scanner-dependency-review/action.yml (GitHub-native)
 #
 # Note: Dependency Review only works on pull_request events.
@@ -121,7 +121,7 @@ jobs:
           ARGUS_ENABLE_CODE_SECURITY: ${{ inputs.enable_code_security }}
           ARGUS_FAIL_ON_SEVERITY: ${{ inputs.fail_on_severity }}
         run: |
-          python -m argus scan osv \
+          python -P -m argus scan osv \
             --path "$ARGUS_SCAN_PATH" \
             --severity-threshold "$ARGUS_FAIL_ON_SEVERITY" \
             --format markdown --format sarif

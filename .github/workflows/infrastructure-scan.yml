@@ -87,7 +87,7 @@ jobs:
           ARGUS_ENABLE_CODE_SECURITY: ${{ inputs.enable_code_security }}
           ARGUS_FAIL_ON_SEVERITY: ${{ inputs.fail_on_severity }}
         run: |
-          python -m argus scan trivy-iac \
+          python -P -m argus scan trivy-iac \
             --path "$ARGUS_IAC_PATH" \
             --severity-threshold "$ARGUS_FAIL_ON_SEVERITY" \
             --format markdown --format sarif
@@ -120,7 +120,7 @@ jobs:
           ARGUS_ENABLE_CODE_SECURITY: ${{ inputs.enable_code_security }}
           ARGUS_FAIL_ON_SEVERITY: ${{ inputs.fail_on_severity }}
         run: |
-          python -m argus scan checkov \
+          python -P -m argus scan checkov \
             --path "$ARGUS_IAC_PATH" \
             --severity-threshold "$ARGUS_FAIL_ON_SEVERITY" \
             --format markdown --format sarif

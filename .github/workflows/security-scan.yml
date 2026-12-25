@@ -53,7 +53,7 @@ jobs:
         id: scan
         run: |
           set +e
-          python -m argus scan --config argus.yml --verbose
+          python -P -m argus scan --config argus.yml --verbose
           EXIT_CODE=$?
           set -e
           echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
