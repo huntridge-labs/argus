@@ -537,7 +537,7 @@ class ArgusEngine:
             )
             extra = [p for p in combined_patterns if p not in exclusion_patterns]
             if extra:
-                logger.info(
+                logger.debug(
                     "'%s' also excludes %d pattern(s) from its own ignore "
                     "file / config: %s",
                     name, len(extra), ", ".join(extra[:10]),
@@ -681,9 +681,10 @@ class ArgusEngine:
         results: list[ScanResult] = []
         max_workers = min(len(jobs), 8)
 
+        # Names them all, so the log of a stuck job shows which one never finished.
         logger.info(
-            "Running %d scanner(s) in parallel (max %d workers)",
-            len(jobs), max_workers,
+            "Running %d scanner(s), up to %d at a time: %s",
+            len(jobs), max_workers, ", ".join(job[0].name for job in jobs),
         )
         start_all = time.monotonic()
 
@@ -703,7 +704,7 @@ class ArgusEngine:
             # Submit all jobs, preserving order
             future_to_name = {}
             for scanner, scan_path, config_dict, patterns in jobs:
-                logger.info(
+                logger.debug(
                     "Submitting scanner: %s (path=%s)", scanner.name, scan_path,
                 )
                 future = pool.submit(
@@ -740,7 +741,7 @@ class ArgusEngine:
                         break
 
         elapsed = int((time.monotonic() - start_all) * 1000)
-        logger.info(
+        logger.debug(
             "Parallel scan completed in %dms (%d scanner(s))",
             elapsed, len(results),
         )

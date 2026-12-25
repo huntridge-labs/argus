@@ -5,6 +5,7 @@ from typing import Optional
 from pathlib import Path
 
 from argus.core.models import Severity, ScanSummary, ScanResult, Finding
+from argus.core.terminal_caps import supports_color
 
 
 _SEVERITY_LABELS = {
@@ -26,6 +27,15 @@ _SEVERITY_DISPLAY_ORDER = [
     Severity.UNKNOWN,
 ]
 
+RED, GREEN, YELLOW = "31", "32", "33"
+
+
+def print_final_line(line: str, color: str) -> None:
+    """Print the outcome in bold color, or plain where color is off."""
+    if supports_color(sys.stdout):
+        line = f"\033[1;{color}m{line}\033[0m"
+    print(line)
+
 
 class TerminalReporter:
     """Print scan results as formatted tables to stdout."""
@@ -33,8 +43,9 @@ class TerminalReporter:
     def report(self, summary: ScanSummary, output_dir: Optional[Path] = None) -> None:
         """Print summary to terminal. output_dir is ignored."""
         self._print_header()
-        self._print_summary_table(summary)
         self._print_scanner_results(summary)
+        # After the findings, or a long list scrolls the totals away.
+        self._print_summary_table(summary)
         self._print_status(summary)
 
     def _print_header(self) -> None:
@@ -159,10 +170,10 @@ class TerminalReporter:
                     f"{name} at {summary.threshold_for(name).value}"
                     for name in summary.failing_scanners
                 )
-                print(f"Status: FAIL (findings above threshold: {failing})")
+                print_final_line(f"Status: FAIL (findings above threshold: {failing})", RED)
             else:
                 threshold = summary.severity_threshold.value if summary.severity_threshold else "none"
-                print(f"Status: FAIL (findings above threshold: {threshold})")
+                print_final_line(f"Status: FAIL (findings above threshold: {threshold})", RED)
         elif summary.outcome == "incomplete":
             parts = [
                 f"{label}: {', '.join(r.scanner for r in group)}"
@@ -172,7 +183,9 @@ class TerminalReporter:
                     ("skipped packages", incomplete),
                 ) if group
             ]
-            print(f"Status: INCOMPLETE ({'; '.join(parts)}). This is not a clean result.")
+            print_final_line(
+                f"Status: INCOMPLETE ({'; '.join(parts)}). This is not a clean result.", YELLOW,
+            )
         else:
-            print("Status: PASS")
+            print_final_line("Status: PASS", GREEN)
         print()
