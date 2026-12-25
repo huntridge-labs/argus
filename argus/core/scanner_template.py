@@ -40,7 +40,11 @@ case, not a forced abstraction.
 from __future__ import annotations
 
 import logging
+import os
+import shutil
+import site
 import subprocess
+import sysconfig
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,6 +74,29 @@ class ScanPaths:
 
     workspace: str
     output: str
+
+
+def find_bundled_tool(name: str) -> str | None:
+    """How to run a tool that pip installs together with argus, or None.
+
+    pipx, ``uv tool install`` and a venv that is not activated put only
+    ``argus`` on PATH. The tools sit in the scripts folder of the Python that
+    runs argus, so look there too. A tool on PATH still wins.
+
+    Windows also looks in the current folder. A match there does not count.
+    """
+    on_path = shutil.which(name)
+    if on_path and os.path.dirname(on_path) not in ("", os.curdir):
+        return name
+    folders = [sysconfig.get_path("scripts")]
+    if site.ENABLE_USER_SITE:  # pip install --user
+        folders.append(sysconfig.get_path("scripts", sysconfig.get_preferred_scheme("user")))
+    program = f"{name}.exe" if os.name == "nt" else name
+    for folder in folders:
+        candidate = os.path.join(folder, program)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
 
 
 def workspace_file(workspace: str, rel_path: str) -> str:

@@ -113,6 +113,8 @@ class TestYamllintScanExitCodes:
         ``subprocess.run`` call is the ``python -m`` invocation."""
         from argus.linters import yamllint as ymod
         monkeypatch.setattr(ymod.sys, "platform", "win32")
+        # The real lookup needs a real Windows.
+        monkeypatch.setattr(ymod, "find_bundled_tool", lambda name: name)
 
         calls = []
 
