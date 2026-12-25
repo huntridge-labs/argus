@@ -220,9 +220,12 @@ class TestZapAction:
 @pytest.mark.parametrize(("variable", "flag"), [
     ("TARGET_URL", "--target"), ("APP_IMAGE_REF", "--image"),
 ])
-def test_zap_from_config_workflow(variable, flag, value, tmp_path):
+@pytest.mark.parametrize("workflow", [
+    "scanner-zap.yml", "scanner-zap-from-config.yml",
+])
+def test_zap_workflow(workflow, variable, flag, value, tmp_path):
     proc = run_script(
-        ROOT / ".github" / "workflows" / "scanner-zap-from-config.yml",
+        ROOT / ".github" / "workflows" / workflow,
         "Run scan", tmp_path,
         {
             "TARGET_URL": "", "APP_IMAGE_REF": "", variable: value,
