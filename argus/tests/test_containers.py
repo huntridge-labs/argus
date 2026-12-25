@@ -1,15 +1,26 @@
 """Tests for argus.containers — container image manifest and DB caching."""
 
+import os
+import re
 from pathlib import Path
+
+import pytest
 
 from argus.containers import (
     CACHE_MOUNTS,
     CUSTOM_IMAGES,
     OFFICIAL_IMAGES,
     _default_cache_root,
+    expected_version,
     get_cache_mount,
+    get_expected_version,
     get_image,
 )
+from argus.core.config import ArgusConfig
+from argus.core.engine import ArgusEngine
+from argus.scanners.bandit import BanditScanner
+from argus.scanners.opengrep import OpengrepScanner
+from argus.scanners.supply_chain import SupplyChainScanner
 
 
 class TestContainerManifest:
@@ -244,3 +255,58 @@ class TestCacheMounts:
             assert scanner not in CACHE_MOUNTS, (
                 f"{scanner} should not have a cache mount"
             )
+
+
+def _docker_pins(arg: str) -> dict[str, str]:
+    """``ARG <arg>=`` in every Dockerfile that has it."""
+    docker = Path(__file__).resolve().parents[2] / "docker"
+    return {
+        f.name: m.group(1) for f in docker.glob("Dockerfile.*")
+        if (m := re.search(rf"^ARG {arg}=(\S+)", f.read_text(), re.M))
+    }
+
+
+class TestPinnedToolVersions:
+    """A local tool is compared with the tool's version, not Argus's."""
+
+    @pytest.mark.parametrize("scanner, arg", [
+        ("bandit", "BANDIT_VERSION"),
+        ("opengrep", "OPENGREP_VERSION"),
+        ("supply-chain", "ZIZMOR_VERSION"),
+    ])
+    def test_matches_every_dockerfile(self, scanner, arg):
+        pins = _docker_pins(arg)
+        assert len(pins) == 2, pins  # its own image and the CLI image
+        assert set(pins.values()) == {get_expected_version(scanner)}
+
+    def test_never_the_argus_version_or_a_moving_tag(self):
+        for name in CUSTOM_IMAGES:
+            assert get_expected_version(name) != expected_version(CUSTOM_IMAGES[name])
+        assert get_expected_version("gosec") is None  # tagged ``latest``
+
+    def test_official_images_still_use_their_tag(self):
+        assert get_expected_version("gitleaks") == expected_version(OFFICIAL_IMAGES["gitleaks"])
+
+    @pytest.mark.parametrize("scanner_cls, binary, output, arg", [
+        (BanditScanner, "bandit", "bandit {}\n  python version = 3.14.0", "BANDIT_VERSION"),
+        (OpengrepScanner, "opengrep", "{}", "OPENGREP_VERSION"),
+        (SupplyChainScanner, "zizmor", "zizmor {}", "ZIZMOR_VERSION"),
+    ])
+    @pytest.mark.parametrize("pinned", [True, False])
+    def test_local_scan_checks_the_real_tool(
+        self, scanner_cls, binary, output, arg, pinned, tmp_path, monkeypatch,
+    ):
+        """The pinned tool is accepted and another version is refused."""
+        scanner = scanner_cls()
+        version = _docker_pins(arg)["Dockerfile.cli"] if pinned else "0.0.1"
+        tool = tmp_path / binary
+        tool.write_text(f"#!/bin/sh\ncat <<'EOF'\n{output.format(version)}\nEOF\n")
+        tool.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}/usr/bin{os.pathsep}/bin")
+        engine = ArgusEngine(ArgusConfig.from_dict({"execution": {"backend": "local"}}))
+        engine._allow_local_versions = False
+        if pinned:
+            engine._verify_tool_version(scanner)
+        else:
+            with pytest.raises(RuntimeError, match="installed 0.0.1, expected"):
+                engine._verify_tool_version(scanner)

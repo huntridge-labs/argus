@@ -96,12 +96,14 @@
     },
     {
       "customType": "regex",
-      "description": "Opengrep version in Dockerfiles",
+      "description": "Opengrep version in Dockerfiles and argus/containers.py",
       "managerFilePatterns": [
-        "docker/Dockerfile.*"
+        "docker/Dockerfile.*",
+        "argus/containers.py"
       ],
       "matchStrings": [
-        "ARG OPENGREP_VERSION=(?<currentValue>[\\d.]+)"
+        "ARG OPENGREP_VERSION=(?<currentValue>[\\d.]+)",
+        "\"semgrep\": \"(?<currentValue>[\\d.]+)\""
       ],
       "depNameTemplate": "opengrep",
       "packageNameTemplate": "opengrep/opengrep",
@@ -109,12 +111,14 @@
     },
     {
       "customType": "regex",
-      "description": "Zizmor version in Dockerfiles",
+      "description": "Zizmor version in Dockerfiles and argus/containers.py",
       "managerFilePatterns": [
-        "docker/Dockerfile.*"
+        "docker/Dockerfile.*",
+        "argus/containers.py"
       ],
       "matchStrings": [
-        "ARG ZIZMOR_VERSION=(?<currentValue>[\\d.]+)"
+        "ARG ZIZMOR_VERSION=(?<currentValue>[\\d.]+)",
+        "\"supply-chain\": \"(?<currentValue>[\\d.]+)\""
       ],
       "depNameTemplate": "zizmor",
       "packageNameTemplate": "woodruffw/zizmor",
@@ -122,12 +126,14 @@
     },
     {
       "customType": "regex",
-      "description": "Bandit version in Dockerfiles (PyPI)",
+      "description": "Bandit version in Dockerfiles and argus/containers.py (PyPI)",
       "managerFilePatterns": [
-        "docker/Dockerfile.*"
+        "docker/Dockerfile.*",
+        "argus/containers.py"
       ],
       "matchStrings": [
-        "ARG BANDIT_VERSION=(?<currentValue>[\\d.]+)"
+        "ARG BANDIT_VERSION=(?<currentValue>[\\d.]+)",
+        "\"bandit\": \"(?<currentValue>[\\d.]+)\""
       ],
       "depNameTemplate": "bandit",
       "packageNameTemplate": "bandit",
