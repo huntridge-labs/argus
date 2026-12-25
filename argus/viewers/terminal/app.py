@@ -199,6 +199,34 @@ class _BackgroundDismissMixin:
             self.dismiss(None)
 
 
+# Columns the window needs before past scans get their own pane.
+_NARROW = 110
+
+
+def _cell_widths(window: int) -> tuple[int, int]:
+    """Widest ID and package / file cell, so both fit the window.
+
+    A whole ``GHSA-xxxx-xxxx-xxxx`` is 19 characters.
+    """
+    if window < 80:
+        return 19, 20
+    return (19, 30) if window < _NARROW else (36, 36)
+
+
+def _fit(text: str, width: int, *, keep_end: bool = False) -> str:
+    """Shorten to ``width``. A path keeps its end: the file name and line."""
+    if len(text) <= width:
+        return text
+    if keep_end or "/" in text:
+        return f"…{text[1 - width:]}"
+    return f"{text[:width - 1]}…"
+
+
+def _filter_label(severity: Severity) -> str:
+    name = severity.value.lower()
+    return f"only {name}" if severity == Severity.CRITICAL else f"{name} and up"
+
+
 class HelpScreen(_BackgroundDismissMixin, ModalScreen):
     """Full-screen modal overlay with the keyboard-shortcut reference.
 
@@ -1629,20 +1657,31 @@ class BrowseApp(App):
     # both argus-specific and framework-level commands.
     COMMANDS = App.COMMANDS | {ArgusBrowseCommands}
 
+    # Below 110 columns the past scans step aside, and below 170 the details
+    # go under the table. A low window gets a one-line search box.
+    HORIZONTAL_BREAKPOINTS = [(0, "-narrow"), (_NARROW, "-medium"), (170, "-wide")]
+    VERTICAL_BREAKPOINTS = [(0, "-low"), (30, "-tall")]
+
     CSS = """
     Screen { layout: vertical; }
     #search { height: 3; }
+    Screen.-low #search { height: 1; border: none; padding: 0 1; }
     #incomplete { display: none; height: auto; padding: 0 1; color: $text-warning; }
-    #body { layout: horizontal; }
+    #body { layout: horizontal; height: 1fr; }
+    #main { layout: vertical; width: 1fr; }
+    Screen.-wide #main { layout: horizontal; }
+    Screen.-narrow #body { layout: vertical; }
     /* Runs sidebar — hidden until toggled with ``b``. Fixed width so the
        findings list keeps the lion's share of the row; the findings list
        flexes (1fr) to fill whatever the sidebar + detail pane leave. */
     #runs-pane { width: 30; display: none; }
     #runs-pane.-visible { display: block; }
+    Screen.-narrow #runs-pane { width: 100%; height: 40%; }
     #runs-title { text-style: bold; padding: 0 1; }
     #runs-list { height: 1fr; }
-    #list-pane { width: 1fr; }
-    #detail-pane { width: 46%; margin: 0 2; border: solid $accent; padding: 1 2; }
+    #list-pane { width: 1fr; height: 1fr; }
+    #detail-pane { width: 100%; height: 45%; border: solid $accent; padding: 0 1; }
+    Screen.-wide #detail-pane { width: 46%; height: 100%; margin: 0 2; padding: 1 2; }
     #detail-pane:focus { border: solid $primary; }
     DataTable { height: 1fr; }
     /* Mouse hover: row gets a subtle accent background so the
@@ -1661,71 +1700,68 @@ class BrowseApp(App):
         text-style: underline;
         color: $accent;
     }
-    #status { height: 1; dock: bottom; background: $panel; padding: 0 1; }
+    #status { height: auto; max-height: 2; background: $panel; padding: 0 1; }
     /* Status-bar filter chips are clickable; underline on hover. */
     #status .chip:hover {
         text-style: underline;
     }
     """
 
-    # Footer-visible bindings are kept tight so the bar fits common
-    # terminal widths (~80 cols). Less-used actions (open / reveal
-    # exports, product / scanner pickers) are hidden with show=False —
-    # they remain bound, listed in the ? help screen, and discoverable
-    # via the Ctrl+P command palette.
+    # Six keys fit a 60-column window. Every other key works too: it is in
+    # the ? help and in the Ctrl+P command palette.
     BINDINGS = [
         Binding("q", "quit", "Quit"),
         Binding("question_mark", "show_help", "Help", key_display="?"),
-        Binding("slash", "focus_search", "Search", show=True, key_display="/"),
-        Binding("1", "filter_critical", "Crit"),
-        Binding("2", "filter_high", "≥High"),
-        Binding("3", "filter_medium", "≥Med"),
-        Binding("4", "filter_all", "All sev"),
-        Binding("s", "cycle_sort", "Sort"),
-        Binding("e", "export_csv", "CSV"),
-        Binding("d", "show_dashboard", "Dash"),
+        Binding("slash", "focus_search", "Search", key_display="/"),
+        Binding("1", "filter_critical", "Crit", show=False),
+        Binding("2", "filter_high", "High+"),
+        Binding("3", "filter_medium", "≥Med", show=False),
+        Binding("4", "filter_all", "All sev", show=False),
+        Binding("s", "cycle_sort", "Sort", show=False),
+        Binding("e", "export_csv", "CSV", show=False),
+        Binding("d", "show_dashboard", "Summary"),
         # Scan-over-scan diff. ``d`` is taken by the dashboard, so the
         # capital form (shift+d) drives the diff picker. Keeps both
         # overlays one keystroke away from the findings list.
-        Binding("D", "diff_against", "Diff", show=True),
+        Binding("D", "diff_against", "Diff", show=False),
         # Runs sidebar + in-app scan runner. ``b`` toggles the list of
         # discovered scan runs (switch between them without relaunching);
         # ``R`` (shift+r) launches ``argus scan`` and reloads results when
         # it finishes. Lowercase ``r`` stays the reveal-export action.
-        Binding("b", "toggle_runs", "Runs", show=True),
-        Binding("R", "run_scan", "Run scan", show=True),
+        Binding("b", "toggle_runs", "Runs"),
+        Binding("R", "run_scan", "Run scan", show=False),
         # Open a scan from another directory (filesystem picker) — traverse
         # to another project / archived results without relaunching. Capital
         # ``O`` (lowercase ``o`` is "open last export"); matches the
         # capital-for-major-action convention (R / F / S / D).
-        Binding("O", "open_results", "Open scan", show=True),
+        Binding("O", "open_results", "Open scan", show=False),
         # Deterministic Tier-1 fix (dependency bump) for the focused finding
         # — or every fixable row in the multi-select set. Diff-first: shows
         # the proposed change before touching anything.
-        Binding("F", "fix", "Fix", show=True),
+        Binding("F", "fix", "Fix", show=False),
         # Live vulnerability intelligence: fetch EPSS (exploit probability) +
         # CISA KEV (actively-exploited) for the CVEs in view and re-prioritise
         # by real-world risk. Opt-in / offline-degrading — only reaches out
         # when pressed.
-        Binding("i", "enrich", "Intel", show=True),
+        Binding("i", "enrich", "Intel", show=False),
         # Bulk triage: record a decision (false-positive / not-exploitable /
         # accept-risk / under-investigation) for the focused finding or the
         # whole selection, writing an OpenVEX audit trail + scanner ignore
         # entries so the next scan honours it.
-        Binding("S", "suppress", "Suppress", show=True),
+        Binding("S", "suppress", "Suppress", show=False),
         # AI-assisted triage: ask a local (Ollama) or cloud model to explain
         # the focused finding. Opt-in, local-first, no key required to use
         # Argus — stays off with a hint when nothing is configured.
-        Binding("x", "explain", "Explain", show=True),
+        Binding("x", "explain", "Explain", show=False),
         # Multi-select — drives the bulk-action workflows (export N rows,
         # paste a CVE list into a bug tracker). ``space``/``a``/``A``
         # manage the selection set; ``c`` copies CVEs from it. ``e``
         # already existed; its action method now picks the selection
         # over the filtered view when one is active.
-        Binding("space", "toggle_selection", "Select", show=True),
+        Binding("space", "toggle_selection", "Select", show=False),
         Binding("a", "select_all", "Select all", show=False),
         Binding("A", "clear_selection", "Clear sel", show=False),
-        Binding("c", "copy_cves", "Copy CVEs", show=True),
+        Binding("c", "copy_cves", "Copy CVEs", show=False),
         Binding("o", "open_last_export", "Open export", show=False),
         Binding("r", "reveal_last_export", "Reveal export", show=False),
         Binding("p", "pick_product", "Product", show=False),
@@ -1805,6 +1841,9 @@ class BrowseApp(App):
         # ran in total. No findings plus one of these is not a clean scan.
         self._not_finished: list[dict] = []
         self._scanner_count = 0
+        # True / False once the user pressed ``b``; None while automatic.
+        self._runs_toggled: bool | None = None
+        self._cell_widths = _cell_widths(_NARROW)
         self._menu_anchor: tuple[int, int] | None = None
 
     @staticmethod
@@ -1842,16 +1881,18 @@ class BrowseApp(App):
             with Vertical(id="runs-pane"):
                 yield Static("Runs", id="runs-title")
                 yield OptionList(id="runs-list")
-            with Vertical(id="list-pane"):
-                yield DataTable(
-                    id="findings",
-                    cursor_type="row",
-                    zebra_stripes=True,
-                )
-            with VerticalScroll(id="detail-pane"):
-                yield FindingDetail(id="detail")
-        yield Static(id="status")
-        yield Footer()
+            with Container(id="main"):
+                with Vertical(id="list-pane"):
+                    yield Static(id="status")
+                    yield DataTable(
+                        id="findings",
+                        cursor_type="row",
+                        zebra_stripes=True,
+                    )
+                with VerticalScroll(id="detail-pane"):
+                    yield FindingDetail(id="detail")
+        # Ctrl+P is in the help. Leaving it out keeps the bar on one line.
+        yield Footer(show_command_palette=False)
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -1980,8 +2021,29 @@ class BrowseApp(App):
             )
         # Reveal automatically once there's more than one run to choose
         # between; below that the sidebar would just be visual noise.
-        if len(self._runs) > 1:
-            self._set_runs_visible(True)
+        if self._runs_toggled is None:
+            self._set_runs_visible(len(self._runs) > 1 and self._has_room_for_runs())
+
+    def _has_room_for_runs(self) -> bool:
+        size = getattr(self, "size", None)  # absent under stubbed textual
+        return getattr(size, "width", _NARROW) >= _NARROW
+
+    def on_resize(self, event) -> None:
+        """Refit the columns, and show or hide past scans until the user chooses."""
+        widths = _cell_widths(event.size.width)
+        if widths == self._cell_widths:
+            return
+        self._cell_widths = widths
+        if self._runs_toggled is None:
+            visible = len(self._runs) > 1 and event.size.width >= _NARROW
+            if not visible and getattr(self.focused, "id", None) == "runs-list":
+                self.query_one(DataTable).focus()
+            self._set_runs_visible(visible)
+        if self.all_findings:
+            row = self._focused_row_index()
+            self._refresh_list()
+            if row:
+                self.query_one(DataTable).move_cursor(row=row)
 
     def _set_runs_visible(self, visible: bool) -> None:
         """Show or hide the runs pane. No-op if the pane isn't mounted."""
@@ -1999,6 +2061,7 @@ class BrowseApp(App):
             return
         now_visible = not bool(pane.display)
         pane.display = now_visible
+        self._runs_toggled = now_visible
         if now_visible:
             try:
                 self.query_one("#runs-list", OptionList).focus()
@@ -2201,6 +2264,7 @@ class BrowseApp(App):
             (f for f in self.all_findings if self.view_state.matches(f)),
             key=self.view_state.sort_key_fn(),
         )
+        id_width, label_width = self._cell_widths
         for f in self._visible:
             pkg = f.metadata.get("package")
             installed = f.metadata.get("installed_version")
@@ -2208,10 +2272,11 @@ class BrowseApp(App):
             table.add_row(
                 "✓" if id(f) in self._selected else " ",
                 _SEVERITY_GLYPH.get(f.severity, "?"),
-                f.id[:36],
-                pkg_label[:36],
+                # python.lang.security.audit.rule-1: the end tells rules apart.
+                _fit(f.id, id_width, keep_end="." in f.id),
+                _fit(pkg_label, label_width),
                 f.scanner or "—",
-                (f.location or "—")[:40],
+                _fit(f.location or "—", 40),
             )
         self._update_status()
         if self._visible:
@@ -2262,39 +2327,36 @@ class BrowseApp(App):
         parts: list[str] = []
         if self.view_state.min_severity:
             parts.append(
-                f"[@click=app.action_filter_all]≥ "
-                f"{self.view_state.min_severity.value}[/]"
+                f"[@click=app.filter_all]"
+                f"{_filter_label(self.view_state.min_severity)}[/] (4 for all)"
             )
         else:
             parts.append("all severities")
         if self.view_state.product:
             parts.append(
-                f"[@click=app.action_clear_product]product="
+                f"[@click=app.clear_product]product="
                 f"{self.view_state.product}[/]"
             )
         if self.view_state.scanner:
             parts.append(
-                f"[@click=app.action_clear_scanner]scanner="
+                f"[@click=app.clear_scanner]scanner="
                 f"{self.view_state.scanner}[/]"
             )
         if self.view_state.query:
-            # Escape single quotes so the markup parser doesn't break on
-            # user-typed query text.
-            safe = self.view_state.query.replace("'", "\\'")
+            safe = _plain(self.view_state.query)
             parts.append(
-                f"[@click=app.action_clear_query]query='{safe}'[/]"
+                f"[@click=app.clear_query]query='{safe}'[/]"
             )
         sort = self.view_state.sort_key.replace("_", " ")
-        sort_chip = f"[@click=app.action_cycle_sort]{sort}[/]"
+        sort_chip = f"[@click=app.cycle_sort]{sort}[/]"
 
         selection_str = (
             f" · [b]{len(self._selected)}[/b] selected"
             if self._selected else ""
         )
         self.query_one("#status", Static).update(
-            f"[b]{shown}[/b] / {total} findings · "
-            f"filter: {' · '.join(parts)} · sort: {sort_chip}"
-            f"{selection_str}"
+            f"[b]{shown:,} of {total:,}[/b] finding{'' if total == 1 else 's'}"
+            f"{selection_str} · {' · '.join(parts)} · sort: {sort_chip}"
         )
 
     def _update_detail(self, row: int) -> None:
