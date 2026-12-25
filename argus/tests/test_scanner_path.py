@@ -13,8 +13,9 @@ from argus.core.models import Finding, ScanResult, Severity
 class _RecordingScanner:
     container_image = ""
 
-    def __init__(self, name, location):
+    def __init__(self, name, location, execution="local"):
         self.name = name
+        self._execution = execution
         self._location = location
         self.scanned_path = None
 
@@ -22,7 +23,7 @@ class _RecordingScanner:
         self.scanned_path = path
         return ScanResult(scanner=self.name, findings=[
             Finding(id="R1", severity=Severity.HIGH, title="t", location=self._location),
-        ])
+        ], metadata={"execution": self._execution})
 
     def is_available(self):
         return True
@@ -70,6 +71,87 @@ class TestLocationRebase:
         for loc in ("infra/main.tf:1", "/abs/main.tf:1", "C:\\\\x\\\\main.tf:1",
                     "infra\\main.tf:1", "https://app/login", None, ""):
             assert _rebase_location(loc, "infra") == loc
+
+
+class TestLocationsAreRealFiles:
+    """What a report names can be opened from where argus ran."""
+
+    @pytest.mark.parametrize("path, reported, expected", [
+        # The container mount never shows.
+        (".", "/workspace/infra/main.tf:4", "infra/main.tf:4"),
+        ("infra", "/workspace/main.tf:4", "infra/main.tf:4"),
+        ("./infra", "/workspace/main.tf:4", "infra/main.tf:4"),
+        ("infra/main.tf", "/workspace:4", "infra/main.tf:4"),
+        ("infra/main.tf", "/workspace/.:4", "infra/main.tf:4"),
+        ("top.tf", "/workspace:4", "top.tf:4"),
+        # KICS counts up from its own working folder.
+        (".", "../../workspace/infra/main.tf:4", "infra/main.tf:4"),
+        # Tools that report from the folder they scanned.
+        ("infra", "main.tf:4:2", "infra/main.tf:4:2"),
+        ("infra/main.tf", "main.tf:4", "infra/main.tf:4"),
+        # Already right.
+        (".", "infra/main.tf:4", "infra/main.tf:4"),
+        ("infra", "infra/main.tf:4", "infra/main.tf:4"),
+        # A folder inside a folder of the same name.
+        ("infra", "infra/inner.tf:1", "infra/infra/inner.tf:1"),
+        ("infra", "/workspace/infra/main.tf:1", "infra/infra/main.tf:1"),
+        # Not files.
+        ("infra", "requests@2.1.0", "requests@2.1.0"),
+        ("infra", "https://app/login", "https://app/login"),
+    ])
+    def test_location(self, path, reported, expected, tmp_path, monkeypatch):
+        (tmp_path / "infra" / "infra").mkdir(parents=True)
+        (tmp_path / "infra" / "main.tf").write_text("")
+        (tmp_path / "infra" / "infra" / "inner.tf").write_text("")
+        (tmp_path / "top.tf").write_text("")
+        monkeypatch.chdir(tmp_path)
+        assert self._scan(path, reported) == expected
+
+    @pytest.mark.parametrize("reported", ["/workspace/main.tf:4", "main.tf:4"])
+    def test_absolute_path_inside_the_project(self, reported, tmp_path, monkeypatch):
+        """``--path "$PWD"``: reports must not carry this machine's folders."""
+        (tmp_path / "main.tf").write_text("")
+        monkeypatch.chdir(tmp_path)
+        assert self._scan(str(tmp_path), reported) == "main.tf:4"
+
+    def test_local_tool_in_a_folder_called_workspace(self, tmp_path, monkeypatch):
+        (tmp_path / "workspace").mkdir()
+        (tmp_path / "here").mkdir()
+        (tmp_path / "workspace" / "main.tf").write_text("")
+        monkeypatch.chdir(tmp_path / "here")
+        assert self._scan(
+            "../workspace", "../workspace/main.tf:4", execution="local",
+        ) == "../workspace/main.tf:4"
+
+    def test_folder_outside_the_current_one(self, tmp_path, monkeypatch):
+        (tmp_path / "other").mkdir()
+        (tmp_path / "other" / "main.tf").write_text("")
+        (tmp_path / "here").mkdir()
+        monkeypatch.chdir(tmp_path / "here")
+        assert self._scan("../other", "/workspace/main.tf:4") == "../other/main.tf:4"
+
+    def test_a_folder_named_workspace_can_be_excluded_safely(self, tmp_path, monkeypatch):
+        """Excluding ``workspace`` used to drop every container finding."""
+        monkeypatch.chdir(tmp_path)
+        assert self._scan(".", "/workspace/main.tf:4", exclude="workspace") == "main.tf:4"
+
+    @staticmethod
+    def _scan(path, reported, execution="container", **kwargs):
+        engine = ArgusEngine(ArgusConfig.from_dict({}))
+        engine.register_scanner(_RecordingScanner("trivy-iac", reported, execution))
+        summary = engine.run(["trivy-iac"], path=path, parallel=False, **kwargs)
+        return summary.results[0].findings[0].location
+
+
+def test_old_and_new_reports_compare_as_the_same_finding():
+    from argus.core.findings_view import diff_scans
+
+    old, new = (
+        Finding(id="B101", severity=Severity.LOW, title="t", scanner="bandit", location=loc)
+        for loc in ("/workspace/app.py:3", "app.py:3")
+    )
+    moved = diff_scans([old], [new])
+    assert not moved["new"] and not moved["fixed"]
 
 
 class TestDryRunShowsScannerPaths:

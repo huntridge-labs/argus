@@ -160,7 +160,7 @@ class ClamavScanner:
                 id=virus_name,
                 severity=Severity.CRITICAL,
                 title=f"Malware detected: {virus_name}",
-                description=f"ClamAV detected {virus_name} in {file_path}",
+                description=f"ClamAV detected {virus_name} in {file_path.removeprefix('/workspace/')}",
                 location=file_path,
                 scanner=self.name,
             ))

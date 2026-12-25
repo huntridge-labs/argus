@@ -297,3 +297,35 @@ class TestSupplyChainEmptyOutput:
         bad.write_text("{not-valid-json")
         with pytest.raises(json.JSONDecodeError):
             SupplyChainScanner().parse_results(bad)
+
+
+@pytest.mark.parametrize("path, location, expected", [
+    (".", "workflows/ci.yml:6", ".github/workflows/ci.yml:6"),
+    ("app", "workflows/ci.yml:6", "app/.github/workflows/ci.yml:6"),
+    (".", ".github/workflows/ci.yml:6", ".github/workflows/ci.yml:6"),
+    (".", "/workspace/.github/workflows/ci.yml:6", ".github/workflows/ci.yml:6"),
+])
+def test_zizmor_files_keep_their_github_folder(tmp_path, monkeypatch, path, location, expected):
+    """zizmor gets the .github folder, so it leaves that name out."""
+    from argus.core.engine import _real_locations
+    from argus.core.models import Finding, ScanResult
+
+    workflows = tmp_path / path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text("on: push\n")
+    monkeypatch.chdir(tmp_path)
+    finding = Finding(id="z", severity=Severity.LOW, title="t", location=location)
+    result = ScanResult("supply-chain", [finding])
+    assert _real_locations(result, result, path) == {id(finding): expected}
+
+
+def test_comparing_with_an_older_scan_matches_the_same_workflow():
+    from argus.core.findings_view import diff_scans
+    from argus.core.models import Finding, Severity
+
+    old, new = (
+        Finding(id="z", severity=Severity.LOW, title="t", scanner="supply-chain", location=where)
+        for where in ("workflows/ci.yml:6", ".github/workflows/ci.yml:6")
+    )
+    diff = diff_scans([old], [new])
+    assert not diff["new"] and not diff["fixed"] and len(diff["still_open"]) == 1

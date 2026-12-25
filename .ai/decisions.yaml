@@ -3210,7 +3210,10 @@ decisions:
       a subdir of the run root, the engine rebases relative and /workspace
       locations onto the run root (main.tf:4 becomes infra/main.tf:4) before
       excludes and reporters see them. Absolute host paths and URLs are left
-      alone. `argus init` now picks IaC paths from where the .tf files live:
+      alone. /workspace is dropped for a whole-folder scan too, and with
+      --path src reports say src/app.py, the path from where argus ran.
+      Excludes still match relative to the scanned folder.
+      `argus init` now picks IaC paths from where the .tf files live:
       trivy-iac / checkov get the common top-level dir of all IaC evidence
       (or "."), lint-terraform gets the common dir of the .tf files.
     consequences:

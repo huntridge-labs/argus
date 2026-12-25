@@ -582,10 +582,13 @@ class ArgusEngine:
         # A scanner with its own `path:` reports locations relative to that
         # subdir. Rebase them onto the run root so reports, excludes and
         # SARIF all see repo-relative paths.
+        real: dict[int, str | None] = {}
         if not config_dict.get("sbom_path"):
+            reported = result
             result = _rebase_locations(
-                result, scan_path, getattr(self, "_run_root", "."),
+                reported, scan_path, getattr(self, "_run_root", "."),
             )
+            real = _real_locations(reported, result, scan_path)
 
         # Skip exclusion filter in SBOM mode — findings reference SBOM path, not source
         if exclusion_patterns and result.findings and not config_dict.get("sbom_path"):
@@ -606,6 +609,14 @@ class ArgusEngine:
                     sarif_report=result.sarif_report,
                     metadata=result.metadata,
                 )
+
+        # Excludes match against the scanned folder; people open files from
+        # where they ran argus. So the real paths go in last.
+        if real:
+            result = replace(result, findings=[
+                replace(f, location=real[id(f)]) if id(f) in real else f
+                for f in result.findings
+            ])
 
         return result
 
@@ -1863,7 +1874,7 @@ def _rebase_locations(result: ScanResult, scan_path: str, run_root: str) -> Scan
         prefix = Path(scan_path).resolve().relative_to(Path(run_root).resolve())
     except (ValueError, OSError):
         return result
-    if prefix == Path(".") or not result.findings:
+    if not result.findings:
         return result
     prefix_str = prefix.as_posix()
     rebased = [
@@ -1877,7 +1888,10 @@ def _rebase_location(location: str | None, prefix: str) -> str | None:
     if not location:
         return location
     if location.startswith("/workspace/"):
-        return f"{prefix}/{location.removeprefix('/workspace/')}"
+        inside = location.removeprefix("/workspace/")
+        return inside if prefix == "." else f"{prefix}/{inside}"
+    if prefix == ".":
+        return location
     already_rooted = (
         location.startswith("/")
         # Windows local runs may already emit ``infra\main.tf``.
@@ -1886,6 +1900,57 @@ def _rebase_location(location: str | None, prefix: str) -> str | None:
         or _WINDOWS_ABS.match(location)
     )
     return location if already_rooted else f"{prefix}/{location}"
+
+
+# Where a container sees the project. KICS prints it relative to its own
+# working folder: ``../../workspace/main.tf``.
+_MOUNT = re.compile(r"^(?:/|(?:\.\./)+)workspace(?=/|:|$)")
+
+
+def _real_locations(
+    reported: ScanResult, rebased: ScanResult, scan_path: str,
+) -> dict[int, str | None]:
+    """The path to open from where argus ran, per finding of ``rebased``.
+
+    ``--path src`` gives ``src/app.py`` whether the tool said ``app.py``,
+    ``src/app.py`` or ``/workspace/app.py``. Keyed by ``id()`` of the
+    rebased finding, because the exclude filter sits in between.
+    """
+    root = Path(scan_path)
+    try:
+        root = root.resolve().relative_to(Path.cwd().resolve())
+    except (ValueError, OSError):
+        pass  # outside the current folder: keep what the user typed
+    is_file = root.is_file()
+    folder = root.parent if is_file else root
+    in_container = reported.metadata.get("execution") == "container"
+
+    def real(location: str | None, fallback: str | None) -> str | None:
+        if not location:
+            return location
+        mount = _MOUNT.match(location)
+        if mount and (in_container or location.startswith("/")):
+            inside = location[mount.end():].removeprefix("/")
+            if is_file:  # the file itself is the mount
+                line = re.search(r"(?::\d+)*$", location)
+                return root.as_posix() + (line.group() if line else "")
+            return (folder / inside).as_posix() if inside else folder.as_posix()
+        if location.startswith("/") or _WINDOWS_ABS.match(location):
+            return location
+        name = re.sub(r"(?::\d+)+$", "", location)
+        if location.startswith(f"{folder.as_posix()}/") and Path(name).exists():
+            return location
+        # zizmor scans .github and names files from there: workflows/ci.yml.
+        if reported.scanner == "supply-chain" and (folder / ".github" / name).is_file():
+            return (folder / ".github" / location).as_posix()
+        if (folder / name).exists():
+            return (folder / location).as_posix()
+        return fallback  # not a file, such as a package name
+
+    return {
+        id(after): real(before.location, after.location)
+        for before, after in zip(reported.findings, rebased.findings)
+    }
 
 
 def _relativize_config_path(config_path: str, scan_path: str) -> str:
