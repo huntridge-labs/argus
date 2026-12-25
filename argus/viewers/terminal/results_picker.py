@@ -25,6 +25,13 @@ _DIR_PREFIX = "dir::"
 _LOAD_PREFIX = "load::"
 
 
+def _state(entry: dict) -> str:
+    """Why this scan can't be trusted as it is, or ``""``."""
+    if not entry.get("readable", True):
+        return "unreadable"
+    return "incomplete" if entry.get("not_finished") else ""
+
+
 def picker_rows(entries: list[dict], *, include_parent: bool) -> list[tuple[str, str]]:
     """Return ``[(option_id, display)]`` for one directory level.
 
@@ -41,12 +48,17 @@ def picker_rows(entries: list[dict], *, include_parent: bool) -> list[tuple[str,
         path = entry.get("path", "")
         name = entry.get("name", "")
         if entry.get("is_results_file"):
-            rows.append((f"{_LOAD_PREFIX}{path}", f"📄  {name}   [dim]· scan results[/dim]"))
+            state = _state(entry)
+            tag = f"[yellow]· {state}[/yellow]" if state else "[dim]· scan results[/dim]"
+            rows.append((f"{_LOAD_PREFIX}{path}", f"📄  {name}   {tag}"))
         elif entry.get("is_dir"):
             if entry.get("has_results"):
                 count = entry.get("finding_count")
                 tag = f"{count} findings" if count is not None else "scan"
-                rows.append((f"{_LOAD_PREFIX}{path}", f"📁  {name}/   [green]● {tag}[/green]"))
+                state, color = _state(entry), "green"
+                if state:
+                    tag, color = f"{tag}, {state}", "yellow"
+                rows.append((f"{_LOAD_PREFIX}{path}", f"📁  {name}/   [{color}]● {tag}[/{color}]"))
             else:
                 rows.append((f"{_DIR_PREFIX}{path}", f"📁  {name}/"))
         # non-dir, non-results files are intentionally skipped

@@ -337,7 +337,7 @@ class ScanResult:
         return cls(
             scanner=data.get("scanner", ""),
             findings=findings,
-            metadata=data.get("metadata", {}),
+            metadata=data.get("metadata") or {},
             phase_results=phase_results,
         )
 

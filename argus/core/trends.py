@@ -69,18 +69,31 @@ def scanner_breakdown(findings: Iterable[Finding]) -> list[tuple[str, int]]:
     return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
 
 
+def _finished(run: dict) -> bool:
+    """False for a run whose count is not the whole picture."""
+    return bool(run.get("readable", True) and not run.get("not_finished"))
+
+
+def comparable_runs(runs: Sequence[dict]) -> list[dict]:
+    """Runs whose counts can be compared: every scanner finished. A run
+    where some did not would read as a drop in findings."""
+    return [run for run in runs if _finished(run)]
+
+
 def run_count_series(runs: Sequence[dict]) -> list[int]:
     """Total findings per run, oldest→newest.
 
     ``discover_runs`` yields runs newest-first; the sparkline reads
     left→right as oldest→newest, so we reverse. A run whose count failed to
-    parse (``None``) counts as 0.
+    parse (``None``) counts as 0. Runs that did not finish are left out.
     """
-    return [int(run.get("count") or 0) for run in reversed(list(runs))]
+    return [int(run.get("count") or 0) for run in reversed(comparable_runs(runs))]
 
 
 def trend_summary(runs: Sequence[dict]) -> str:
     """One-line "current vs previous run" delta, or ``""`` with <2 runs."""
+    if runs and not _finished(runs[0]):
+        return "the latest run is incomplete, so it is not compared"
     counts = run_count_series(runs)
     if len(counts) < 2:
         return ""

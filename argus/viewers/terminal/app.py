@@ -54,6 +54,8 @@ from argus.core.findings_view import (
     compute_summary,
     diff_scans,
     finding_detail_rows,
+    not_finished_line,
+    scanners_not_finished,
     unique_products,
     unique_scanners,
 )
@@ -292,8 +294,12 @@ class DashboardScreen(_BackgroundDismissMixin, ModalScreen):
         all_findings: list[Finding],
         source_label: str,
         runs: list[dict] | None = None,
+        not_finished: list[dict] | None = None,
+        scanner_count: int = 0,
     ):
         super().__init__()
+        self._not_finished = not_finished or []
+        self._scanner_count = scanner_count
         self._findings = all_findings
         self._source_label = source_label
         self._runs = runs or []
@@ -306,6 +312,8 @@ class DashboardScreen(_BackgroundDismissMixin, ModalScreen):
             "",
             f"[b]Total findings:[/b] {summary['total']}",
         ]
+        if self._not_finished:
+            lines += ["", *_not_finished_lines(self._not_finished, self._scanner_count)]
 
         # Severity breakdown — one-line ledger.
         by_sev = summary["by_severity"]
@@ -371,8 +379,12 @@ class DashboardScreen(_BackgroundDismissMixin, ModalScreen):
 
         lines.append("[dim]Press ESC, q, or d to return to the findings list.[/dim]")
 
-        with Container(id="dashboard-body"):
+        with VerticalScroll(id="dashboard-body"):
             yield Static("\n".join(lines))
+
+    def on_mount(self) -> None:
+        # So the arrow keys scroll it on a small terminal.
+        self.query_one("#dashboard-body", VerticalScroll).focus()
 
     def _chart_lines(self) -> list[str]:
         """Dependency-free Unicode charts for the dashboard (Phase 8)."""
@@ -651,8 +663,12 @@ class DiffScreen(_BackgroundDismissMixin, ModalScreen):
         *,
         before_label: str,
         after_label: str,
+        before_not_finished: list[dict] | None = None,
+        after_not_finished: list[dict] | None = None,
     ):
         super().__init__()
+        self._before_not_finished = before_not_finished or []
+        self._after_not_finished = after_not_finished or []
         self._before = before
         self._after = after
         self._before_label = before_label
@@ -678,6 +694,18 @@ class DiffScreen(_BackgroundDismissMixin, ModalScreen):
             ),
             "",
         ]
+
+        for side, not_finished, effect in (
+            ("Before", self._before_not_finished, "Some new findings may be old."),
+            ("After", self._after_not_finished, "Some fixed findings may still be there."),
+        ):
+            if not_finished:
+                names = _plain(", ".join(e["scanner"] for e in not_finished))
+                lines.append(
+                    f"[b yellow]{side} is incomplete.[/b yellow] {effect} "
+                    f"Did not finish: {names}"
+                )
+                lines.append("")
 
         # Per-bucket sections — every section renders even when empty so
         # the user can confirm the bucket's contents at a glance rather
@@ -1266,6 +1294,12 @@ class RunScanScreen(ModalScreen[str | None]):
             runs = discover_runs(self._launch_root)
             self._result_path = runs[0]["path"] if runs else None
             msg = "✓ Scan complete  ·  Enter to load results  ·  Esc to close"
+            missing = runs[0].get("not_finished") if runs else None
+            if missing:
+                msg = (
+                    f"! Incomplete, did not finish: {_plain(', '.join(missing))}"
+                    "  ·  Enter to load results  ·  Esc to close"
+                )
         else:
             msg = f"✗ Scan failed (exit {code})  ·  Esc to close"
         try:
@@ -1480,6 +1514,24 @@ def _looks_placeholder(value: str) -> bool:
     return bool(value) and all(ch in _PLACEHOLDER_CHARS for ch in value)
 
 
+def _plain(text: str) -> str:
+    """Escape ``text`` so Textual shows tool output as is, not as markup."""
+    return text.replace("[", "\\[")
+
+
+def _not_finished_lines(not_finished: list[dict], total: int) -> list[str]:
+    """Which scanners did not finish and why, as markup lines."""
+    lines = [
+        "[b yellow]This scan is incomplete[/b yellow]",
+        f"{_plain(not_finished_line(not_finished, total))}.",
+        "",
+    ]
+    for entry in not_finished:
+        lines.append(f"[b]{_plain(entry['scanner'])}[/b]")
+        lines += [f"  {_plain(reason)}" for reason in entry["reasons"]]
+    return lines
+
+
 class FindingDetail(Static):
     """Right pane — plain-text detail view for the selected finding.
 
@@ -1580,6 +1632,7 @@ class BrowseApp(App):
     CSS = """
     Screen { layout: vertical; }
     #search { height: 3; }
+    #incomplete { display: none; height: auto; padding: 0 1; color: $text-warning; }
     #body { layout: horizontal; }
     /* Runs sidebar — hidden until toggled with ``b``. Fixed width so the
        findings list keeps the lion's share of the row; the findings list
@@ -1589,7 +1642,8 @@ class BrowseApp(App):
     #runs-title { text-style: bold; padding: 0 1; }
     #runs-list { height: 1fr; }
     #list-pane { width: 1fr; }
-    #detail-pane { width: 46%; padding: 0 2; }
+    #detail-pane { width: 46%; margin: 0 2; border: solid $accent; padding: 1 2; }
+    #detail-pane:focus { border: solid $primary; }
     DataTable { height: 1fr; }
     /* Mouse hover: row gets a subtle accent background so the
        click target the user is about to land on is obvious.
@@ -1598,7 +1652,7 @@ class BrowseApp(App):
     DataTable > .datatable--hover {
         background: $boost;
     }
-    Static#detail { height: 1fr; border: solid $accent; padding: 1 2; }
+    Static#detail { height: auto; }
     /* CVE / file:line / package links in the detail pane render
        as Textual ``[@click=...]`` markup; underlining them on
        hover signals "this is interactive" the same way a browser
@@ -1747,6 +1801,10 @@ class BrowseApp(App):
         self._launch_root: Path = self._compute_launch_root()
         self._current_results_path: Path | None = None
         self._runs: list[dict] = []
+        # Scanners that did not finish in the loaded scan, and how many
+        # ran in total. No findings plus one of these is not a clean scan.
+        self._not_finished: list[dict] = []
+        self._scanner_count = 0
         self._menu_anchor: tuple[int, int] | None = None
 
     @staticmethod
@@ -1779,6 +1837,7 @@ class BrowseApp(App):
                         "↓ or ESC to return to list",
             id="search",
         )
+        yield Static(id="incomplete")
         with Container(id="body"):
             with Vertical(id="runs-pane"):
                 yield Static("Runs", id="runs-title")
@@ -1789,7 +1848,7 @@ class BrowseApp(App):
                     cursor_type="row",
                     zebra_stripes=True,
                 )
-            with Vertical(id="detail-pane"):
+            with VerticalScroll(id="detail-pane"):
                 yield FindingDetail(id="detail")
         yield Static(id="status")
         yield Footer()
@@ -1854,6 +1913,8 @@ class BrowseApp(App):
         except (FileNotFoundError, ValueError, OSError):
             return False
         self.all_findings = flatten_findings(summary)
+        self._not_finished = scanners_not_finished(summary)
+        self._scanner_count = len(summary.results)
         self._current_results_path = resolved
         self.sub_title = str(resolved)
         self._scan_context = getattr(summary, "scan_context", None)
@@ -2157,7 +2218,33 @@ class BrowseApp(App):
             table.cursor_coordinate = (0, 0)
             self._update_detail(0)
         else:
-            self.query_one("#detail", FindingDetail).update_finding(None)
+            self.query_one("#detail", FindingDetail).update(self._empty_message())
+        self._update_incomplete_banner()
+
+    def _empty_message(self) -> str:
+        """Why the list is empty: filtered out, incomplete, or clean."""
+        if self.all_findings:
+            return (
+                "[b]No match[/b]\n"
+                f"None of the {len(self.all_findings)} findings match this "
+                "search or filter."
+            )
+        if self._not_finished:
+            return "\n".join(_not_finished_lines(self._not_finished, self._scanner_count))
+        count = self._scanner_count
+        ran = f"{count} scanner{'' if count == 1 else 's'} ran and reported nothing."
+        return f"[b]No findings[/b]\n{ran}"
+
+    def _update_incomplete_banner(self) -> None:
+        """Show which scanners did not finish, whatever the list shows."""
+        try:
+            banner = self.query_one("#incomplete", Static)
+        except Exception:  # stubbed or mid-recompose screen
+            return
+        banner.display = bool(self._not_finished)
+        if self._not_finished:
+            line = _plain(not_finished_line(self._not_finished, self._scanner_count))
+            banner.update(f"[b]INCOMPLETE[/b]  {line}. Press d to see why.")
 
     def _update_status(self) -> None:
         total = len(self.all_findings)
@@ -2635,6 +2722,7 @@ class BrowseApp(App):
         self.push_screen(
             DashboardScreen(
                 self.all_findings, source_label=self.sub_title or "", runs=self._runs,
+                not_finished=self._not_finished, scanner_count=self._scanner_count,
             ),
         )
 
@@ -2678,6 +2766,8 @@ class BrowseApp(App):
                     after=self.all_findings,
                     before_label=str(resolved),
                     after_label=self.sub_title or "(current scan)",
+                    before_not_finished=scanners_not_finished(summary),
+                    after_not_finished=self._not_finished,
                 ),
             )
 

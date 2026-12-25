@@ -42,6 +42,21 @@
 
   <h2>Executive Summary</h2>
 
+  {#- First thing on the page: without it, a scan whose tools never ran
+      looks the same as a clean one. -#}
+  {% set not_finished = scan_context_bar.not_finished %}
+  {% if not_finished %}
+    <section class="warnings">
+      <h3>This scan is incomplete</h3>
+      <p>{{ not_finished | length }} of {{ scan_context_bar.scanner_count }} scanners did not finish. The numbers below leave out whatever they would have found.</p>
+      <ul>
+        {% for entry in not_finished %}
+          <li><strong>{{ entry.scanner }}</strong>: {{ entry.reasons | join('; ') }}</li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
   {#- At-a-glance severity cards. Each card is an anchor that drills
       into ``/findings`` pre-filtered to that severity floor — the
       summary is the entry point into the detail view. "Total" links
@@ -80,7 +95,7 @@
         </div>
       </div>
       {% if charts.trend %}
-        {{ trend_card(charts, recent_scans) }}
+        {{ trend_card(charts, charts.trend_runs) }}
       {% endif %}
       <div class="chart-card chart-scanners">
         <h3>By scanner</h3>
@@ -95,17 +110,17 @@
     </section>
   {% endif %}
   {% else %}
-  <section class="clean-state{% if summary.quality_warnings %} has-warnings{% endif %}" role="status">
-    {% if not summary.quality_warnings %}<span class="clean-mark" aria-hidden="true"></span>{% endif %}
+  <section class="clean-state{% if summary.quality_warnings or not_finished %} has-warnings{% endif %}" role="status">
+    {% if not summary.quality_warnings and not not_finished %}<span class="clean-mark" aria-hidden="true"></span>{% endif %}
     <div>
-      <h3>No findings</h3>
-      <p>{% if metadata and metadata.scanner_count %}{{ metadata.scanner_count }} scanner{{ metadata.scanner_count != 1 and 's' or '' }} ran{% if metadata.total_duration_ms is not none %} in {{ (metadata.total_duration_ms / 1000) | round(1) }}s{% endif %} and reported nothing.{% else %}This scan reported nothing.{% endif %}
+      <h3>No findings{% if not_finished %} from the scanners that finished{% endif %}</h3>
+      <p>{% if not_finished %}This is not a clean result.{% elif metadata and metadata.scanner_count %}{{ metadata.scanner_count }} scanner{{ metadata.scanner_count != 1 and 's' or '' }} ran{% if metadata.total_duration_ms is not none %} in {{ (metadata.total_duration_ms / 1000) | round(1) }}s{% endif %} and reported nothing.{% else %}This scan reported nothing.{% endif %}
          {% if summary.quality_warnings %}Check the warnings below before trusting this result.{% endif %}</p>
     </div>
   </section>
   {% if charts and charts.trend %}
     <section class="charts charts-solo" aria-label="Visual analytics">
-      {{ trend_card(charts, recent_scans) }}
+      {{ trend_card(charts, charts.trend_runs) }}
     </section>
   {% endif %}
   {% endif %}
@@ -193,7 +208,7 @@
                       —
                     {%- endif %}
                   </td>
-                  <td>{{ s.total_count }}</td>
+                  <td>{{ s.total_count }}{% if not s.finished %} <span class="incomplete-text">did not finish</span>{% endif %}</td>
                 </tr>
               {% endfor %}
             </tbody>

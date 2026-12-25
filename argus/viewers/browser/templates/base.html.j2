@@ -61,7 +61,10 @@
                 <a href="/?scan={{ s.path | urlencode }}"
                    {% if s.is_current %}aria-current="true" class="recent-scans-current"{% endif %}>
                   <span class="recent-scans-label">{{ s.label }}</span>
-                  <span class="recent-scans-count-badge">{{ s.count }}</span>
+                  <span class="recent-scans-count-badge">
+                    {%- if not s.readable %}<span class="incomplete-text">unreadable</span>
+                    {%- else %}{% if s.not_finished %}<span class="incomplete-text">incomplete</span> {% endif %}{{ s.count }}{% endif -%}
+                  </span>
                 </a>
               </li>
             {% endfor %}
@@ -116,6 +119,10 @@
       {% endif %}
       <span class="scb-sep" aria-hidden="true">·</span>
       <span class="scb-count">{{ scan_context_bar.total }} finding{{ scan_context_bar.total != 1 and 's' or '' }}</span>
+      {% if scan_context_bar.not_finished %}
+        <span class="scb-sep" aria-hidden="true">·</span>
+        <span class="incomplete-text">Incomplete: {{ scan_context_bar.not_finished | length }} of {{ scan_context_bar.scanner_count }} scanners did not finish</span>
+      {% endif %}
       {% if scan_label %}
         <code class="scb-path" title="{{ scan_label }}"><bdi>{{ scan_label }}</bdi></code>
       {% endif %}

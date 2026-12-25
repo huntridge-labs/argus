@@ -103,6 +103,9 @@ browser interface uses for its picker and "recent runs" dropdown, so both
 agree on what counts as a run (including collapsing the `latest/` symlink
 into the timestamped run it points at).
 
+A run marked `! incomplete` had a scanner that did not run or skipped part of
+its input. `! unreadable` means its results file is broken.
+
 ![Runs sidebar revealed on the left — two runs newest-first, the current run marked, alongside the findings list and detail pane](images/view-terminal/11-runs-sidebar.svg)
 
 **Open a scan from elsewhere (`O`).** Where the sidebar switches between
@@ -318,6 +321,10 @@ highlighted row on the right. The status bar lists every active filter
 (severity, product, scanner, query) plus the current sort mode.
 
 ![Findings list — sorted by severity, with the Sev / ID / Package@Version / Scanner / Location columns and a detail pane on the right](images/view-terminal/01-findings-list.svg)
+
+When a scanner did not finish, an `INCOMPLETE` line above the list names it.
+Press `d` to see why. An empty list says which case it is: no match for your
+filter, a clean scan, or an incomplete one.
 
 Press `3` to drop to medium-and-above only — useful when triage hurts:
 
