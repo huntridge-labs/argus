@@ -41,8 +41,8 @@ once the work landed.
 ### Composite-action thin wrappers
 - 16 wrappers (10 scanners + 6 linters) refactored to call `argus scan` under the hood —
   ~300 lines → ~170 lines each, identical inputs/outputs/artifacts. Install pattern is
-  `pip install "${{ github.action_path }}/../../.."` so the SDK version is pinned to the
-  composite ref (no PyPI-release lag).
+  `python "${{ github.action_path }}/../setup-argus/install.py"` so the SDK version is pinned
+  to the composite ref (no PyPI-release lag) and its dependencies to `uv.lock`.
 - 22 reusable workflows restored with identical input interfaces; 12 migrated internally to
   the SDK, 3 left as composite-action passthroughs (`scanner-codeql`, `scanner-dependency-review`,
   `scanner-syft`).

@@ -206,6 +206,11 @@ dev = [
     # their tests).
     "python-slugify>=9.1.3",
 ]
+# What builds argus when our GitHub Actions install it from their checkout
+# (.github/actions/setup-argus/install.py). Here so uv.lock pins it.
+build = [
+    "setuptools>=69",
+]
 # Git hooks for contributors (.devcontainer/setup.sh installs this group).
 hooks = [
     "pre-commit>=4.6.2",
