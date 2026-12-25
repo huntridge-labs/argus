@@ -1940,6 +1940,9 @@ def _real_locations(
         name = re.sub(r"(?::\d+)+$", "", location)
         if location.startswith(f"{folder.as_posix()}/") and Path(name).exists():
             return location
+        # zizmor scans .github and names files from there: workflows/ci.yml.
+        if reported.scanner == "supply-chain" and (folder / ".github" / name).is_file():
+            return (folder / ".github" / location).as_posix()
         if (folder / name).exists():
             return (folder / location).as_posix()
         return fallback  # not a file, such as a package name

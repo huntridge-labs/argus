@@ -329,9 +329,12 @@ def _finding_key(f: Finding) -> tuple[str, str, str]:
     triggers multiple scanners or multiple rules.
 
     Older results may say ``/workspace/app.py`` (the container mount) for
-    what is now ``app.py``. Both are the same file.
+    what is now ``app.py``. Both are the same file. So are the
+    ``workflows/ci.yml`` and ``.github/workflows/ci.yml`` of supply-chain.
     """
     location = (f.location or "").removeprefix("/workspace/")
+    if f.scanner == "supply-chain":
+        location = location.removeprefix(".github/")
     return (f.scanner or "", f.id or "", location)
 
 
