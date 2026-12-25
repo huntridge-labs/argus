@@ -30,9 +30,9 @@ class TestCopiedPaths:
         assert ic.copied_paths(text) == ["argus", "argus.example.yml", "pyproject.toml",
                                          "data.tar.gz", "scripts/ci/x.py"]
 
-    def test_cli_copies_the_sdk_and_example_config(self):
+    def test_cli_copies_the_lock_the_sdk_and_example_config(self):
         paths = ic.copied_paths((ROOT / "docker/Dockerfile.cli").read_text())
-        assert paths == ["argus", "argus.example.yml"]
+        assert paths == ["pyproject.toml", "uv.lock", "argus", "argus.example.yml"]
 
     @pytest.mark.parametrize("image,dockerfile", IMAGES)
     def test_every_image_copy_source_exists(self, image, dockerfile):
