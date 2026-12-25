@@ -36,8 +36,8 @@ _HARDCODED_SECRET_RULES = frozenset({
 
 
 # gosec exits 0 and reports no issues when it can't load a package. The reason
-# is only under "Golang errors", worded like this (v2.24.6):
-# https://github.com/securego/gosec/blob/v2.24.6/analyzer.go
+# is only under "Golang errors", worded like this (v2.31.0):
+# https://github.com/securego/gosec/blob/v2.31.0/analyzer.go
 _LOAD_FAILURES = (
     "loading files from package",
     "importing dir",
@@ -95,8 +95,8 @@ class GosecScanner:
     category = "sast"
     languages = ["go"]
     container_image = get_image("gosec")
-    # The securego/gosec image uses ENTRYPOINT ["gosec"]; the engine
-    # strips argv[0] for ENTRYPOINT-based images.
+    # The image's own ENTRYPOINT is a shell script. The engine overrides it
+    # with gosec (--entrypoint) and drops argv[0].
     container_entrypoint = "gosec"
 
     def scan(self, path: str, config: dict | None = None) -> ScanResult:

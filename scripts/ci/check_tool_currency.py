@@ -89,7 +89,7 @@ DUAL_PINNED: dict[str, str] = {
 CROSS_DOCKERFILE_ARGS: tuple[str, ...] = ("PIP",)
 
 # image key -> GitHub "owner/repo" whose releases define "latest".
-# Tools on a mutable tag (kics, gosec, shellcheck, eslint) are deliberately
+# Tools on a mutable tag (kics, shellcheck, eslint) are deliberately
 # absent: their publishers ship no versioned tags, so there is no pin for us
 # to compare and the digest is the only control. Our own huntridge-labs images
 # are release-managed, not upstream-tracked.
@@ -98,6 +98,7 @@ UPSTREAM_REPOS: dict[str, str] = {
     "grype": "anchore/grype",
     "syft": "anchore/syft",
     "gitleaks": "gitleaks/gitleaks",
+    "gosec": "securego/gosec",
     "checkov": "bridgecrewio/checkov",
     "osv-scanner": "google/osv-scanner",
     "zap": "zaproxy/zaproxy",
