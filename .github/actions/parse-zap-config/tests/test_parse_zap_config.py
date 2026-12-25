@@ -9,6 +9,7 @@ import pytest
 
 pytestmark = pytest.mark.unit
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -27,7 +28,8 @@ from parse_zap_config import (
     expand_env_vars_in_object,
     normalize_ports,
     build_target_config,
-    generate_scan_entry
+    generate_scan_entry,
+    main,
 )
 
 # Paths for fixtures
@@ -690,3 +692,42 @@ class TestEdgeCases:
         entry = result['groups'][0]['matrix']['include'][0]
 
         assert entry['healthcheck_url'] == 'http://localhost:3000/health'
+
+
+class TestMain:
+    """Tests for the values main() writes and logs."""
+
+    LINES = "one\ntwo"
+
+    @pytest.fixture
+    def run(self, tmp_path, monkeypatch):
+        def run(config):
+            (tmp_path / 'config.json').write_text(json.dumps(config), encoding='utf-8')
+            monkeypatch.setenv('CONFIG_FILE', str(tmp_path / 'config.json'))
+            monkeypatch.setenv('SCHEMA_FILE', str(SCHEMA_PATH))
+            monkeypatch.setenv('GITHUB_OUTPUT', str(tmp_path / 'output'))
+            with pytest.raises(SystemExit) as exit_info:
+                main()
+            return exit_info.value.code
+        return run
+
+    def test_values_with_line_breaks_stay_whole(self, run, tmp_path, capsys):
+        code = run({'scan_groups': [{
+            'name': self.LINES,
+            'description': 'plain',
+            'target': {'mode': 'docker-run', 'image': self.LINES},
+            'scans': [{'name': 'home', 'type': 'baseline', 'target_url': self.LINES}],
+        }]})
+
+        assert code == 0
+        output = (tmp_path / 'output').read_text(encoding='utf-8')
+        assert re.search(r'^group_0_name<<(ARGUS_\w+)\none\ntwo\n\1$', output, re.M)
+        assert re.search(r'^group_0_image<<(ARGUS_\w+)\none\ntwo\n\1$', output, re.M)
+        assert '\ngroup_0_description=plain\n' in output
+        assert '\ntwo' not in capsys.readouterr().out
+
+    def test_duplicate_name_is_logged_on_one_line(self, run, capsys):
+        scan = {'name': self.LINES, 'type': 'baseline', 'target_url': 'http://a'}
+
+        assert run({'scans': [scan, scan]}) == 1
+        assert 'Duplicate scan names found: one\\ntwo' in capsys.readouterr().err
