@@ -21,7 +21,7 @@ inputs:
     required: false
     default: 'false'
   paths:
-    description: 'Paths to search for Terraform files (space-separated). Defaults to entire repository.'
+    description: 'File or folder to check for Terraform files (one path). Defaults to entire repository.'
     required: false
     default: '.'
   terraform_version:

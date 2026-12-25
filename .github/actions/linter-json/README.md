@@ -24,7 +24,7 @@ This action checks JSON syntax across your repository. It uploads results as art
 |-------|-------------|----------|---------|
 | `fail_on_issues` | Fail the job if issues are found | No | `false` |
 | `fail_on_tool_error` | Fail the job when the linter tool itself errors (a crash — argus exit code 2), independent of `fail_on_issues`. Tool errors are always surfaced in the job log, status table, and PR comment; this only makes them block. | No | `false` |
-| `paths` | Paths to search for JSON files (space-separated) | No | `.` |
+| `paths` | File or folder to check for JSON files (one path) | No | `.` |
 | `node_version` | Node.js version to use | No | `20` |
 
 ## Outputs

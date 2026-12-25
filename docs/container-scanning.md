@@ -43,6 +43,9 @@ containers:
     enable_code_security: false
 ```
 
+> [!NOTE]
+> Only `argus scan container` reads the `containers:` block. A plain `argus scan` scans your code and tells you the images were not scanned. If the `container` scanner is turned on too, it stops: see [Failure Control](failure-control.md#a-path-or-config-that-isnt-there).
+
 ## Registry Configuration
 
 ### Registry Authentication

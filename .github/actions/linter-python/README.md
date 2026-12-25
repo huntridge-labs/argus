@@ -25,7 +25,7 @@ This action checks Python code for style violations (flake8) and security issues
 |-------|-------------|----------|---------|
 | `fail_on_issues` | Fail the job if issues are found | No | `false` |
 | `fail_on_tool_error` | Fail the job when the linter tool itself errors (a crash — argus exit code 2), independent of `fail_on_issues`. Tool errors are always surfaced in the job log, status table, and PR comment; this only makes them block. | No | `false` |
-| `paths` | Paths to lint (space-separated) | No | `.` |
+| `paths` | File or folder to lint (one path) | No | `.` |
 | `python_version` | Python version to use | No | `3.12` |
 | `max_line_length` | Maximum line length for flake8 | No | `120` |
 | `flake8_ignore` | Flake8 error codes to ignore (comma-separated) | No | `E203,W503` |

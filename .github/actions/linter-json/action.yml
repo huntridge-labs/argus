@@ -20,7 +20,7 @@ inputs:
     required: false
     default: 'false'
   paths:
-    description: 'Paths to search for JSON files (space-separated). Defaults to entire repository.'
+    description: 'File or folder to check for JSON files (one path). Defaults to entire repository.'
     required: false
     default: '.'
   python_version:
