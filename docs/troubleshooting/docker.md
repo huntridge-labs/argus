@@ -249,7 +249,7 @@ jq '.results[] | select(.metadata.execution_failed == true)' ./argus-results/arg
 
 `argus-results.json` also has `"outcome": "incomplete"` at the top level.
 
-**Make CI fail on it:** by default the exit code reflects only the severity threshold, which a zero-finding run always passes. Add `--fail-on-scanner-error` to treat `execution_failed` and `parse_failed` as failures.
+**Make CI fail on it:** by default the exit code reflects only the severity threshold, which a zero-finding run always passes. Add `--fail-on-scanner-error` to treat `execution_failed` and `parse_failed` as failures. `argus scan container` and `argus scan zap` exit 2 without it.
 
 ```bash
 argus scan --fail-on-scanner-error

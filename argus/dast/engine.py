@@ -5,8 +5,11 @@ Guarantees cleanup even on failures.
 """
 
 import logging
+import platform
 import subprocess
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,6 +27,22 @@ _ZAP_IMAGE = get_image("zap")
 
 # Default ZAP scan timeout (10 minutes)
 _ZAP_TIMEOUT = 600
+
+
+@contextmanager
+def _zap_work_dir() -> Iterator[Path]:
+    """A folder to mount at ``/zap/wrk``, where ZAP leaves its report.
+
+    ZAP runs as its own user (uid 1000), so any user must be able to write
+    there. The folder around it stays closed to other users on the host, as
+    in ``ArgusEngine._run_in_container``.
+    """
+    with tempfile.TemporaryDirectory() as private_dir:
+        work_dir = Path(private_dir, "wrk")
+        work_dir.mkdir()
+        if platform.system() != "Windows":
+            work_dir.chmod(0o777)  # nosec B103 — parent dir is 0o700
+        yield work_dir
 
 
 @dataclass
@@ -239,8 +258,7 @@ class DastEngine:
 
         rt = container_runtime.runtime_cmd()
 
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            output_path = Path(tmp_dir)
+        with _zap_work_dir() as output_path:
             results_file = output_path / "results.json"
 
             cmd = [
@@ -358,8 +376,7 @@ class DastEngine:
         # The container port is derived from the port mapping
         zap_target_url = f"http://{container_name}:{self._target_container_port(target)}/"
 
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            output_path = Path(tmp_dir)
+        with _zap_work_dir() as output_path:
             results_file = output_path / "results.json"
 
             cmd = self._build_zap_command(

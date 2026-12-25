@@ -2956,25 +2956,27 @@ def _cmd_container_scan(
             sarif_reporter = get_reporter("sarif")
             sarif_reporter.report(canonical_summary, output_dir)
 
-    # Exit code — scanner failures are always non-zero
-    scan_failures = getattr(summary, "scan_failures", 0)
-    if scan_failures:
+    # Exit code: findings over the threshold first, then any target that was
+    # not scanned. Same order as SBOM coverage in the source-scan path.
+    unscanned = summary.unscanned_targets
+    if unscanned:
         print(
-            f"\n{scan_failures} scanner failure(s) — results are incomplete",
+            f"\n{unscanned} target(s) not fully scanned — results are incomplete",
             file=sys.stderr,
         )
+    threshold = _run_severity_threshold(
+        args, config.get("_config_severity_threshold"),
+    )
+    if threshold is not None and any(
+        f.severity >= threshold
+        for r in summary.results
+        for f in r.combined_findings
+    ):
+        exit_code = EXIT_FINDINGS
+    elif unscanned:
         exit_code = EXIT_ERROR
     else:
-        threshold = _run_severity_threshold(
-            args, config.get("_config_severity_threshold"),
-        )
         exit_code = EXIT_SUCCESS
-        if threshold is not None and any(
-            f.severity >= threshold
-            for r in summary.results
-            for f in r.combined_findings
-        ):
-            exit_code = EXIT_FINDINGS
 
     # Finalize the audit manifest with the canonical summary so the
     # archived ``argus-audit.json`` reflects what actually ran. Same
@@ -3080,12 +3082,15 @@ def _cmd_dast_scan(args: argparse.Namespace) -> int:
             from argus.reporters import get_reporter
             get_reporter("sarif").report(_dast_scan_summary(summary, threshold), output_dir)
 
-    # Exit code
+    # Exit code: findings over the threshold first, then any target that was
+    # not started or not scanned.
     if threshold is not None:
         for r in summary.results:
             for f in r.findings:
                 if f.severity >= threshold:
                     return EXIT_FINDINGS
+    if any(r.scan_error or not r.healthy for r in summary.results):
+        return EXIT_ERROR
     return EXIT_SUCCESS
 
 
@@ -3285,6 +3290,7 @@ def _write_container_json(summary, output_dir) -> None:
             for r in summary.results
         ],
         "scan_failures": getattr(summary, "scan_failures", 0),
+        "unscanned_targets": summary.unscanned_targets,
         "degraded_scans": getattr(summary, "degraded_scans", 0),
     }
     filepath = dest / "container-scan.json"

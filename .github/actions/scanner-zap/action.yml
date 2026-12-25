@@ -213,15 +213,16 @@ runs:
           cat zap-reports/dast-scan.md >> "$GITHUB_STEP_SUMMARY"
         fi
 
-        if [ "$SCAN_EXIT" -ne 0 ]; then
-          echo "scan_status=failed" >> "$GITHUB_OUTPUT"
-          exit $SCAN_EXIT
-        elif [ -f zap-reports/dast-scan.json ] && [ "$(jq -r '.outcome // empty' zap-reports/dast-scan.json)" = "incomplete" ]; then
+        # Exit 1 is findings over the threshold; 2 covers a target not scanned.
+        if [ "$SCAN_EXIT" -ne 1 ] && [ -f zap-reports/dast-scan.json ] && [ "$(jq -r '.outcome // empty' zap-reports/dast-scan.json)" = "incomplete" ]; then
           echo "scan_status=incomplete" >> "$GITHUB_OUTPUT"
           echo "::warning title=ZAP::A target was not scanned, so this is not a clean result"
+        elif [ "$SCAN_EXIT" -ne 0 ]; then
+          echo "scan_status=failed" >> "$GITHUB_OUTPUT"
         else
           echo "scan_status=passed" >> "$GITHUB_OUTPUT"
         fi
+        exit $SCAN_EXIT
 
     - name: Upload ZAP artifacts
       if: always()
