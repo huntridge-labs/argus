@@ -1,0 +1,52 @@
+{
+	"Golang errors": {
+		"/workspace/main.go": [
+			{
+				"line": 2,
+				"column": 28,
+				"error": "could not import github.com/google/uuid (invalid package name: \"\")"
+			}
+		]
+	},
+	"Issues": [
+		{
+			"severity": "MEDIUM",
+			"confidence": "HIGH",
+			"cwe": {
+				"id": "328",
+				"url": "https://cwe.mitre.org/data/definitions/328.html"
+			},
+			"rule_id": "G401",
+			"details": "Use of weak cryptographic primitive",
+			"file": "/workspace/main.go",
+			"code": "2: import (\"crypto/md5\";\"fmt\";\"github.com/google/uuid\")\n3: func main(){ fmt.Printf(\"%x %s\", md5.Sum([]byte(\"a\")), uuid.New()) }\n",
+			"line": "3",
+			"column": "34",
+			"nosec": false,
+			"suppressions": null
+		},
+		{
+			"severity": "MEDIUM",
+			"confidence": "HIGH",
+			"cwe": {
+				"id": "327",
+				"url": "https://cwe.mitre.org/data/definitions/327.html"
+			},
+			"rule_id": "G501",
+			"details": "Blocklisted import crypto/md5: weak cryptographic primitive",
+			"file": "/workspace/main.go",
+			"code": "1: package main\n2: import (\"crypto/md5\";\"fmt\";\"github.com/google/uuid\")\n3: func main(){ fmt.Printf(\"%x %s\", md5.Sum([]byte(\"a\")), uuid.New()) }\n",
+			"line": "2",
+			"column": "9",
+			"nosec": false,
+			"suppressions": null
+		}
+	],
+	"Stats": {
+		"files": 1,
+		"lines": 3,
+		"nosec": 0,
+		"found": 2
+	},
+	"GosecVersion": "dev"
+}

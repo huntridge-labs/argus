@@ -79,6 +79,8 @@ reporting:
 
 Both per-scanner keys are optional: `config_file` (a gosec config, passed as `-conf`) and `exclude` (comma-separated rule IDs, passed as `-exclude`).
 
+**Unread code:** gosec reports no issues when it can't load a package, for example when `go.mod` needs a newer Go than gosec runs. Argus marks the scan as failed and says why. Findings from the packages it did read are kept.
+
 **Secret redaction:** for G101, gosec's `code` excerpt and `details` string contain the matched literal. Argus drops the excerpt and scrubs the literal from the description before the finding reaches any reporter, export or the MCP server.
 
 </details>

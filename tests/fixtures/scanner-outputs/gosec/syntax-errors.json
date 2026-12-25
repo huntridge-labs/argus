@@ -1,0 +1,84 @@
+{
+	"Golang errors": {
+		"": [
+			{
+				"line": 0,
+				"column": 0,
+				"error": "# command-line-arguments\nbad/main.go:2:19: syntax error: unexpected name is at end of statement"
+			}
+		],
+		"/workspace/bad/main.go": [
+			{
+				"line": 2,
+				"column": 14,
+				"error": "undefined: this"
+			},
+			{
+				"line": 2,
+				"column": 19,
+				"error": "expected ';', found is"
+			},
+			{
+				"line": 2,
+				"column": 29,
+				"error": "expected operand, found '}'"
+			},
+			{
+				"line": 2,
+				"column": 31,
+				"error": "expected '}', found 'EOF'"
+			},
+			{
+				"line": 2,
+				"column": 31,
+				"error": "expected ';', found 'EOF'"
+			},
+			{
+				"line": 2,
+				"column": 31,
+				"error": "expected ';', found 'EOF'"
+			}
+		]
+	},
+	"Issues": [
+		{
+			"severity": "MEDIUM",
+			"confidence": "HIGH",
+			"cwe": {
+				"id": "328",
+				"url": "https://cwe.mitre.org/data/definitions/328.html"
+			},
+			"rule_id": "G401",
+			"details": "Use of weak cryptographic primitive",
+			"file": "/workspace/ok/main.go",
+			"code": "2: import (\"crypto/md5\";\"fmt\")\n3: func main(){ fmt.Printf(\"%x\", md5.Sum([]byte(\"a\"))) }\n",
+			"line": "3",
+			"column": "31",
+			"nosec": false,
+			"suppressions": null
+		},
+		{
+			"severity": "MEDIUM",
+			"confidence": "HIGH",
+			"cwe": {
+				"id": "327",
+				"url": "https://cwe.mitre.org/data/definitions/327.html"
+			},
+			"rule_id": "G501",
+			"details": "Blocklisted import crypto/md5: weak cryptographic primitive",
+			"file": "/workspace/ok/main.go",
+			"code": "1: package main\n2: import (\"crypto/md5\";\"fmt\")\n3: func main(){ fmt.Printf(\"%x\", md5.Sum([]byte(\"a\"))) }\n",
+			"line": "2",
+			"column": "9",
+			"nosec": false,
+			"suppressions": null
+		}
+	],
+	"Stats": {
+		"files": 2,
+		"lines": 5,
+		"nosec": 0,
+		"found": 2
+	},
+	"GosecVersion": "dev"
+}
