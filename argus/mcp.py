@@ -322,7 +322,7 @@ async def argus_validate(config_path: str | None = None) -> str:
         errors = [str(e) for e in issues if e.level == "error"]
 
         # Extract scanner status
-        scanner_data = data.get("scanners", {})
+        scanner_data = data.get("scanners") or {}
         enabled = []
         disabled = []
         for name, cfg in scanner_data.items():

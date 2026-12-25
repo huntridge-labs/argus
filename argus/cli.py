@@ -3843,7 +3843,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
             print(f"\n✅ {config_path} is valid ({len(warnings)} warning(s))")
 
     # Show summary with enabled/disabled breakdown
-    scanners = data.get("scanners", {})
+    scanners = data.get("scanners") or {}
     enabled_names = []
     disabled_names = []
     for name, cfg in scanners.items():

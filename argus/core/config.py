@@ -302,7 +302,12 @@ class ArgusConfig:
         version = str(data.get("version", "1.0"))
 
         scanners: dict[str, ScannerConfig] = {}
-        for name, raw in data.get("scanners", {}).items():
+        # ``scanners:`` with nothing under it reads as None, and so does a
+        # scanner listed with no settings. The first names no scanners, the
+        # second runs with its defaults.
+        for name, raw in (data.get("scanners") or {}).items():
+            if raw is None:
+                raw = {}
             if not isinstance(raw, dict):
                 continue
             scanners[name] = _parse_scanner_config(raw)
