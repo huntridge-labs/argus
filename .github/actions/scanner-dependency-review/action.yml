@@ -134,8 +134,17 @@ runs:
         LICENSE_VIOLATIONS=0
 
         if [ "${STEPS_CHECK_EVENT_OUTPUTS_IS_PR}" == "true" ]; then
-          VULN_CHANGES='${STEPS_DEPENDENCY_REVIEW_OUTPUTS_VULNERABLE_CHANGES}'
-          LICENSE_CHANGES='${STEPS_DEPENDENCY_REVIEW_OUTPUTS_INVALID_LICENSE_CHANGES}'
+          VULN_CHANGES="${STEPS_DEPENDENCY_REVIEW_OUTPUTS_VULNERABLE_CHANGES}"
+          LICENSE_CHANGES="${STEPS_DEPENDENCY_REVIEW_OUTPUTS_INVALID_LICENSE_CHANGES}"
+
+          # A review that failed without reporting has checked nothing.
+          if [ "${STEPS_DEPENDENCY_REVIEW_OUTCOME}" == "failure" ]; then
+            if { [ "${VULNERABILITY_CHECK}" == "true" ] && [ -z "$VULN_CHANGES" ]; } ||
+               { [ "${LICENSE_CHECK}" == "true" ] && [ -z "$LICENSE_CHANGES" ]; }; then
+              echo "::error title=Dependency Review Failed::The review step failed without reporting results. See its log above."
+              exit 1
+            fi
+          fi
 
           # Default to empty array if outputs are empty
           if [ -z "$VULN_CHANGES" ]; then
@@ -191,6 +200,9 @@ runs:
         STEPS_CHECK_EVENT_OUTPUTS_IS_PR: ${{ steps.check-event.outputs.is_pr }}
         STEPS_DEPENDENCY_REVIEW_OUTPUTS_VULNERABLE_CHANGES: ${{ steps.dependency-review.outputs.vulnerable-changes }}
         STEPS_DEPENDENCY_REVIEW_OUTPUTS_INVALID_LICENSE_CHANGES: ${{ steps.dependency-review.outputs.invalid-license-changes }}
+        STEPS_DEPENDENCY_REVIEW_OUTCOME: ${{ steps.dependency-review.outcome }}
+        VULNERABILITY_CHECK: ${{ inputs.vulnerability_check }}
+        LICENSE_CHECK: ${{ inputs.license_check }}
 
     - name: Upload reports
       if: always()
@@ -222,10 +234,16 @@ runs:
         SUMMARY_FILE="scanner-summaries/dependency-review-${SAFE_ID}.md"
         echo "summary_file=${SUMMARY_FILE}" >> "$GITHUB_OUTPUT"
 
+        FAILED="false"
+        if [ "${STEPS_PARSE_RESULTS_OUTCOME}" == "failure" ]; then
+          FAILED="true"
+        fi
+
         python3 "$SCRIPT_DIR/scripts/generate_summary.py" \
           --output-file "${SUMMARY_FILE}" \
           --is-pr-comment "true" \
           --skipped "$SKIPPED" \
+          --failed "$FAILED" \
           --critical "${STEPS_PARSE_RESULTS_OUTPUTS_CRITICAL_COUNT}" \
           --high "${STEPS_PARSE_RESULTS_OUTPUTS_HIGH_COUNT}" \
           --medium "${STEPS_PARSE_RESULTS_OUTPUTS_MEDIUM_COUNT}" \
@@ -240,6 +258,7 @@ runs:
           --output-file "$GITHUB_STEP_SUMMARY" \
           --is-pr-comment "false" \
           --skipped "$SKIPPED" \
+          --failed "$FAILED" \
           --critical "${STEPS_PARSE_RESULTS_OUTPUTS_CRITICAL_COUNT}" \
           --high "${STEPS_PARSE_RESULTS_OUTPUTS_HIGH_COUNT}" \
           --medium "${STEPS_PARSE_RESULTS_OUTPUTS_MEDIUM_COUNT}" \
@@ -253,6 +272,7 @@ runs:
       env:
         JOB_ID: ${{ inputs.job_id }}
         STEPS_CHECK_EVENT_OUTPUTS_IS_PR: ${{ steps.check-event.outputs.is_pr }}
+        STEPS_PARSE_RESULTS_OUTCOME: ${{ steps.parse-results.outcome }}
         STEPS_PARSE_RESULTS_OUTPUTS_CRITICAL_COUNT: ${{ steps.parse-results.outputs.critical_count }}
         STEPS_PARSE_RESULTS_OUTPUTS_HIGH_COUNT: ${{ steps.parse-results.outputs.high_count }}
         STEPS_PARSE_RESULTS_OUTPUTS_MEDIUM_COUNT: ${{ steps.parse-results.outputs.medium_count }}
@@ -291,7 +311,7 @@ runs:
         HIGH=$HIGH_COUNT
         MEDIUM=$MEDIUM_COUNT
         LOW=$LOW_COUNT
-        THRESHOLD="$FAIL_ON_SEVERITY"
+        THRESHOLD=$(printf '%s' "$FAIL_ON_SEVERITY" | tr '[:upper:]' '[:lower:]')
 
         SHOULD_FAIL=false
         case "$THRESHOLD" in
@@ -306,6 +326,12 @@ runs:
             ;;
           low)
             [ "$CRITICAL" -gt 0 ] || [ "$HIGH" -gt 0 ] || [ "$MEDIUM" -gt 0 ] || [ "$LOW" -gt 0 ] && SHOULD_FAIL=true
+            ;;
+          none)
+            ;;
+          *)
+            echo "::error::Unknown fail_on_severity '$THRESHOLD'. Use none, low, medium, high or critical."
+            exit 1
             ;;
         esac
 

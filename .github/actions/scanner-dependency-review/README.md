@@ -50,6 +50,8 @@ Scans pull request dependency changes for vulnerabilities and license compliance
 | `total_count` | Total vulnerability count |
 | `scan_status` | `clean`, `vulnerable`, or `skipped` |
 
+The step fails when the review fails without reporting, or its report cannot be read.
+
 ## Non-PR Behavior
 
 When triggered on non-PR events (push, schedule, etc.), this action:
