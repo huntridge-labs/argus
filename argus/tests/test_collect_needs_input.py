@@ -6,6 +6,8 @@ import sys
 import pytest
 
 from argus.cli import EXIT_ERROR, EXIT_SUCCESS
+from argus.collect import collect_results
+from argus.collect.collector import NothingToCollectError
 
 
 def collect(cwd):
@@ -67,3 +69,37 @@ def test_results_are_collected(tmp_path):
 
     assert proc.returncode == EXIT_SUCCESS, proc.stderr
     assert (tmp_path / "package/scanners/bandit/argus-results.json").is_file()
+
+
+def test_the_error_says_what_is_wrong(tmp_path):
+    with pytest.raises(NothingToCollectError, match="no scanner result files"):
+        collect_results(tmp_path, tmp_path / "package")
+
+    local_layout(tmp_path)
+    with pytest.raises(NothingToCollectError, match="local-layout"):
+        collect_results(tmp_path, tmp_path / "package")
+
+    with pytest.raises(NothingToCollectError, match="directory not found"):
+        collect_results(tmp_path / "gone", tmp_path / "package")
+
+
+def test_the_command_prints_the_error(tmp_path, capsys):
+    from argus.cli import main
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["collect", str(tmp_path), "-o", str(tmp_path / "package")])
+
+    assert exit_info.value.code == EXIT_ERROR
+    assert "Error: nothing to collect" in capsys.readouterr().err
+
+
+def test_an_empty_folder_is_logged(tmp_path, caplog):
+    bandit = tmp_path / "argus-results-bandit"
+    bandit.mkdir()
+    (bandit / "argus-results.json").write_text("{}")
+    (tmp_path / "argus-results-zizmor").mkdir()
+
+    with caplog.at_level("WARNING", logger="argus.collect"):
+        collect_results(tmp_path, tmp_path / "package")
+
+    assert "no result files from zizmor" in caplog.text
