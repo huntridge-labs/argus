@@ -32,10 +32,37 @@ _PATTERNS: list[tuple[re.Pattern, str]] = [
         re.compile(r"(Bearer\s+)[^\s]+", re.IGNORECASE),
         rf"\1{_MASK}",
     ),
-    # GitHub personal / OAuth / app tokens
+    # GitHub personal / OAuth tokens
+    # https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github
     (
         re.compile(r"(ghp_|gho_|github_pat_)\w+"),
         _MASK,
+    ),
+    # GitHub App installation tokens in the long form, ghs_APPID_JWT. The
+    # minimum lengths here and below keep names like "highs_count" readable.
+    (
+        re.compile(r"ghs_[A-Za-z0-9]+_eyJ[\w-]*(?:\.[\w-]+)*"),
+        _MASK,
+    ),
+    # GitHub App user, installation and refresh tokens
+    (
+        re.compile(r"gh[usr]_[A-Za-z0-9]{16,}"),
+        _MASK,
+    ),
+    # GitLab tokens, including dotted routable and JWT forms
+    # https://docs.gitlab.com/security/tokens/
+    # https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/cells/routable_tokens/
+    (
+        re.compile(
+            r"(?:glpat|gloas|gldt|glrtr?|glcbt|gljsrt|glptt|glft|glimt"
+            r"|glagent|glwt|glsoat|glffct|glhcat)-"
+            r"(?=[\w.-]{16})[\w-]+(?:\.[\w-]+)*"
+        ),
+        _MASK,
+    ),
+    (
+        re.compile(r"(_gitlab_session=)[^\s;]+"),
+        rf"\1{_MASK}",
     ),
     # AWS access key IDs
     (
