@@ -17,6 +17,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
@@ -358,6 +359,40 @@ def _mount_report_upsell(app: FastAPI) -> None:
                               response_class=HTMLResponse)
 
 
+#: Rows per page on ``/findings``. 5,000 rows in one page was 8.6 MB.
+_PAGE_SIZE = 100
+
+
+def _pager(page: str | None, matched: int, params: dict) -> dict:
+    """Which rows to show, and links to the pages around them.
+
+    A page that isn't a number or is out of range gives the nearest one, so
+    an old link still opens. ``params`` are the filters the links must keep.
+    """
+    pages = max(1, -(-matched // _PAGE_SIZE))
+    try:
+        number = min(max(1, int(page or 1)), pages)
+    except ValueError:
+        number = 1
+
+    def url(n: int) -> str | None:
+        if not 1 <= n <= pages or n == number:
+            return None
+        query = {k: v for k, v in params.items() if v}
+        return f"/findings?{urlencode({**query, 'page': n})}"
+
+    return {
+        "number": number,
+        "pages": pages,
+        "first": (number - 1) * _PAGE_SIZE + 1,
+        "last": min(number * _PAGE_SIZE, matched),
+        "first_url": url(1),
+        "previous_url": url(number - 1),
+        "next_url": url(number + 1),
+        "last_url": url(pages),
+    }
+
+
 def create_app(
     root: str | None = None,
     *,
@@ -626,6 +661,7 @@ def create_app(
         scanner: str | None = None,
         q: str | None = None,
         sort: str | None = None,
+        page: str | None = None,
         partial: int = 0,
     ) -> Response:
         """Filterable findings table.
@@ -656,6 +692,8 @@ def create_app(
             "products": [],
             "scanners": [],
             "visible": [],
+            "matched": 0,
+            "pager": None,
             "total": 0,
             "severity_hint": None,
             # Expose the shared detail-row builder to the template so
@@ -686,12 +724,20 @@ def create_app(
                 q=q,
                 sort=active_sort,
             )
-            context["visible"] = matched
+            pager = _pager(page, len(matched), {
+                "scan": scan, "min_severity": min_severity, "product": product,
+                "scanner": scanner, "q": q, "sort": sort,
+            })
+            visible = matched[pager["first"] - 1:pager["last"]]
+            context["visible"] = visible
+            context["matched"] = len(matched)
+            context["pager"] = pager
 
-            # Auto-hide columns that are empty for every visible row.
+            # Auto-hide columns that are empty for every matching row, so
+            # columns don't come and go between pages.
             # Bandit, lint-* and SAST scanners never emit package /
             # fix / sbom_source — showing an all-em-dash column for
-            # them is just visual noise. When any visible row has
+            # them is just visual noise. When any matching row has
             # content for a column we keep it, so mixed-scanner runs
             # still show every column that anyone uses.
             context["show_columns"] = {
@@ -702,7 +748,7 @@ def create_app(
             # Risk (EPSS/KEV) + reachability columns — opt-in (Phase B2).
             context["enrich_on"] = app.state.enrich
             context["risk_cells"] = (
-                _build_risk_cells(matched) if app.state.enrich else []
+                _build_risk_cells(visible) if app.state.enrich else []
             )
         else:
             # No scan loaded → template paths that check show_columns
