@@ -103,9 +103,11 @@ class EslintLinter:
         result = subprocess.run(cmd, capture_output=True, text=True)
 
         # ESLint exits 0 on no findings, 1 on findings, 2 on tool error.
-        # Empty stdout with a non-zero return code means a real error.
+        # Empty stdout with a non-zero return code means a real error:
+        # findings are printed, and `docker run` also exits 1 when it can't
+        # reach the daemon.
         if not result.stdout.strip():
-            if result.returncode in (0, 1):
+            if result.returncode == 0:
                 return ScanResult(scanner=self.name, findings=[])
             return ScanResult(
                 scanner=self.name,

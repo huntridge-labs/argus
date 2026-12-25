@@ -45,7 +45,7 @@ Scans GitHub Actions workflows for security vulnerabilities using [zizmor](https
 | `low_count` | Number of low severity findings |
 | `info_count` | Number of informational findings |
 | `total_count` | Total finding count |
-| `scan_status` | `clean` or `findings` |
+| `scan_status` | `clean`, `findings`, or `incomplete` when a tool did not run |
 
 ## What It Detects
 

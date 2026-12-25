@@ -77,7 +77,7 @@ outputs:
     description: 'Total number of findings'
     value: ${{ steps.scan.outputs.total_count }}
   scan_status:
-    description: 'Overall scan status (clean or findings)'
+    description: 'Overall scan status (clean, findings, or incomplete when a tool did not run)'
     value: ${{ steps.scan.outputs.scan_status }}
 
 runs:
@@ -152,7 +152,9 @@ runs:
           echo "high_count=$HIGH" >> "$GITHUB_OUTPUT"
           echo "info_count=$INFO" >> "$GITHUB_OUTPUT"
           PASSED=$(grep '^passed=' supply-chain-reports/counts.env | cut -d= -f2)
-          if [ "$PASSED" = "true" ]; then
+          if grep -q '^outcome=incomplete$' supply-chain-reports/counts.env; then
+            echo "scan_status=incomplete" >> "$GITHUB_OUTPUT"
+          elif [ "$PASSED" = "true" ]; then
             echo "scan_status=clean" >> "$GITHUB_OUTPUT"
           else
             echo "scan_status=findings" >> "$GITHUB_OUTPUT"

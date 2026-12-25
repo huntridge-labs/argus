@@ -107,6 +107,16 @@ class Finding:
         return result
 
 
+def _clean_error(text: str) -> str:
+    """Tool error text that is safe and short enough for any report.
+
+    Redact before the cap, or a cut token would slip through.
+    """
+    from argus.core.redact import redact_high_risk_patterns
+
+    return redact_high_risk_patterns(text)[:400]
+
+
 @dataclass
 class PhaseResult:
     """One phase of a multi-phase scanner run.
@@ -134,11 +144,8 @@ class PhaseResult:
 
     def __post_init__(self) -> None:
         # Tool stderr: clean it once here so every reporter gets the safe text.
-        # Redact before the cap, or a cut token would slip through.
         if self.error:
-            from argus.core.redact import redact_high_risk_patterns
-
-            self.error = redact_high_risk_patterns(self.error)[:400]
+            self.error = _clean_error(self.error)
 
     def to_dict(self) -> dict:
         return {
@@ -189,6 +196,49 @@ class ScanResult:
         result is never a pass (issue #492, ADR-492).
         """
         return bool(self.metadata.get("incomplete"))
+
+    @property
+    def run_errors(self) -> list[str]:
+        """Why the scanner, or part of it, did not run. Empty when it ran."""
+        md = self.metadata
+        errors: list[str] = []
+        if md.get("build_success") is False:
+            errors.append("the image did not build")
+        if md.get("execution_failed"):
+            errors.append(str(
+                md.get("execution_failure_reason") or md.get("error") or "no reason recorded"
+            ))
+        elif isinstance(md.get("scanner_errors"), dict):
+            # `argus scan container` rows: one entry per tool that failed.
+            errors.extend(f"{tool}: {why}" for tool, why in md["scanner_errors"].items())
+        if md.get("scan_error"):
+            errors.append(str(md["scan_error"]))
+        errors.extend(
+            f"phase '{p.phase}' failed: {p.error or 'no reason recorded'}"
+            for p in self.failed_phases
+        )
+        return [_clean_error(e) for e in errors]
+
+    @property
+    def parse_error(self) -> Optional[str]:
+        """Why the scanner's output could not be read, or None."""
+        if not self.metadata.get("parse_failed"):
+            return None
+        return _clean_error(
+            str(self.metadata.get("parse_failure_reason") or "no reason recorded")
+        )
+
+    @property
+    def failure_reasons(self) -> list[str]:
+        """Every reason this result can't be read as the whole picture."""
+        reasons = self.run_errors
+        if self.parse_error:
+            reasons.append(f"output could not be read: {self.parse_error}")
+        if self.incomplete:
+            reasons.append(
+                _clean_error(str(self.metadata.get("incomplete_reason") or "scan incomplete"))
+            )
+        return reasons
 
     @property
     def critical_count(self) -> int:
@@ -484,14 +534,7 @@ class ScanSummary:
         unparsable output, or had a failed phase. Their findings, if any,
         are not the whole picture. Separate from ``incomplete_scanners``,
         which is the SBOM coverage check."""
-        return [
-            r.scanner for r in self.results
-            if r.metadata.get("execution_failed")
-            or r.metadata.get("parse_failed")
-            or r.metadata.get("scanner_errors")  # `argus scan container` rows
-            or r.metadata.get("scan_error")
-            or r.partial_failure
-        ]
+        return [r.scanner for r in self.results if r.run_errors or r.parse_error]
 
     @property
     def complete(self) -> bool:
@@ -504,6 +547,21 @@ class ScanSummary:
         whatever its findings (ADR-492). ``threshold_passed`` is the
         threshold check alone."""
         return self.threshold_passed and self.complete
+
+    @property
+    def outcome(self) -> Literal["pass", "fail", "incomplete"]:
+        """The word people see. ``fail``: findings over the threshold.
+        ``incomplete``: a scanner did not run, or skipped part of its
+        input. ``pass``: everything ran and nothing is over the threshold.
+
+        ``passed`` stays True when a scanner did not run, because CI jobs
+        gate on it. ``outcome`` is the one that never calls that a pass.
+        """
+        if not self.threshold_passed:
+            return "fail"
+        if self.incomplete_scanners or self.failed_scanners:
+            return "incomplete"
+        return "pass"
 
     def to_dict(self) -> dict:
         """Serialize to a plain dictionary."""
@@ -521,6 +579,7 @@ class ScanSummary:
             "info_count": self.info_count,
             "total_count": self.total_count,
             "passed": self.passed,
+            "outcome": self.outcome,
             "complete": self.complete,
             "incomplete_scanners": self.incomplete_scanners,
             "failed_scanners": self.failed_scanners,

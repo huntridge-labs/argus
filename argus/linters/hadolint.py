@@ -30,9 +30,6 @@ class HadolintLinter(FileDiscoveryScanner):
     binary = "hadolint"
     file_glob = "Dockerfile*"
 
-    # hadolint: 0 = clean, 1 = findings (happy path); we accept both.
-    accept_returncodes = (0, 1)
-
     def is_available(self) -> bool:
         return shutil.which("hadolint") is not None
 

@@ -1000,7 +1000,8 @@ def _build_scan_parser(subparsers: argparse._SubParsersAction, parent: argparse.
         metavar="FILE",
         help="Write scan result counts as key=value pairs to FILE. "
              "Useful in CI: cat FILE >> $GITHUB_OUTPUT. "
-             "Keys: critical_count, high_count, medium_count, low_count, info_count, total_count, passed.",
+             "Keys: critical_count, high_count, medium_count, low_count, info_count, total_count, passed, "
+             "outcome (pass, fail or incomplete).",
     )
     scan_parser.add_argument(
         "--exclude", "-e",
@@ -2251,11 +2252,18 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
                             info.path, exc,
                         )
                         sbom_batch_failures.append((str(info.path), str(exc)))
-                        # Insert an empty summary so per-file bookkeeping
-                        # still reflects that we tried this SBOM.
+                        # Insert a failed result so the reports say this
+                        # SBOM was tried and not scanned.
+                        from argus.core.models import ScanResult as _ScanResult
                         from argus.core.models import ScanSummary as _ScanSummary
                         per_summary = _ScanSummary(
-                            results=[],
+                            results=[_ScanResult(
+                                scanner=f"sbom:{info.path.name}",
+                                metadata={
+                                    "execution_failed": True,
+                                    "execution_failure_reason": f"{info.path}: {exc}",
+                                },
+                            )],
                             severity_threshold=config.reporting.severity_threshold,
                             scanner_thresholds=config.scanner_thresholds(),
                         )
@@ -3067,15 +3075,10 @@ def _cmd_dast_scan(args: argparse.Namespace) -> int:
         elif fmt == "markdown":
             _write_dast_markdown(summary, output_dir)
         elif fmt == "json":
-            _write_dast_json(summary, output_dir)
+            _write_dast_json(summary, output_dir, threshold)
         elif fmt == "sarif":
-            from argus.core.models import ScanResult, ScanSummary
             from argus.reporters import get_reporter
-            results = [
-                ScanResult(scanner=f"zap/{r.name}", findings=r.findings)
-                for r in summary.results
-            ]
-            get_reporter("sarif").report(ScanSummary(results=results), output_dir)
+            get_reporter("sarif").report(_dast_scan_summary(summary, threshold), output_dir)
 
     # Exit code
     if threshold is not None:
@@ -3084,6 +3087,21 @@ def _cmd_dast_scan(args: argparse.Namespace) -> int:
                 if f.severity >= threshold:
                     return EXIT_FINDINGS
     return EXIT_SUCCESS
+
+
+def _dast_scan_summary(summary, threshold=None):
+    """DAST results as a ``ScanSummary``, so one rule decides the outcome."""
+    from argus.core.models import ScanResult, ScanSummary
+
+    results = []
+    for r in summary.results:
+        error = r.scan_error or ("" if r.healthy else "the target was not healthy")
+        results.append(ScanResult(
+            scanner=f"zap/{r.name}",
+            findings=r.findings,
+            metadata={"scan_error": error} if error else {},
+        ))
+    return ScanSummary(results=results, severity_threshold=threshold)
 
 
 def _print_dast_terminal(summary) -> None:
@@ -3103,12 +3121,18 @@ def _print_dast_terminal(summary) -> None:
         else:
             status = f"{len(r.findings)} findings"
         print(f"  {r.name:<20} {r.target_url:<30} {status}")
+    unfinished = [r.name for r in summary.results if r.scan_error or not r.healthy]
+    if unfinished:
+        print(
+            f"\nStatus: INCOMPLETE (did not finish: {', '.join(unfinished)}). "
+            "This is not a clean result."
+        )
     print()
 
 
 def _write_dast_markdown(summary, output_dir) -> None:
     """Write DAST scan markdown report."""
-    import json
+    from argus.dast.engine import DastScanSummary
     dest = Path(output_dir)
     dest.mkdir(parents=True, exist_ok=True)
 
@@ -3125,6 +3149,16 @@ def _write_dast_markdown(summary, output_dir) -> None:
             lines.append("")
             continue
 
+        if r.scan_error:
+            [reason] = _dast_scan_summary(DastScanSummary(results=[r])).results[0].run_errors
+            lines.append(f"### {r.name} — Scan did not finish")
+            lines.append(f"URL: `{r.target_url}`")
+            lines.append("")
+            lines.append(f"This is not a clean result: {reason}")
+            lines.append("")
+            if not r.findings:
+                continue
+
         lines.append(f"### {r.name} — {len(r.findings)} finding(s)")
         lines.append(f"URL: `{r.target_url}`")
         lines.append("")
@@ -3139,12 +3173,14 @@ def _write_dast_markdown(summary, output_dir) -> None:
     (dest / "dast-scan.md").write_text("\n".join(lines))
 
 
-def _write_dast_json(summary, output_dir) -> None:
+def _write_dast_json(summary, output_dir, threshold=None) -> None:
     """Write DAST scan JSON report."""
     import json
     dest = Path(output_dir)
     dest.mkdir(parents=True, exist_ok=True)
+    canonical = _dast_scan_summary(summary, threshold)
     data = {
+        "outcome": canonical.outcome,
         "target_count": summary.target_count,
         "healthy_count": summary.healthy_count,
         "total_findings": summary.total_count,
@@ -3164,8 +3200,9 @@ def _write_dast_json(summary, output_dir) -> None:
                 "medium_count": r.medium_count,
                 "low_count": r.low_count,
                 "info_count": r.info_count,
+                "errors": row.run_errors,
             }
-            for r in summary.results
+            for r, row in zip(summary.results, canonical.results)
         ],
     }
     (dest / "dast-scan.json").write_text(json.dumps(data, indent=2))
@@ -3193,6 +3230,8 @@ def _print_container_terminal(summary) -> None:
     for r in summary.results:
         if not r.build_success:
             status = "BUILD FAILED"
+        elif getattr(r, "scan_error", ""):
+            status = f"SCAN ERROR: {r.scan_error}"
         elif getattr(r, "scanner_errors", {}):
             failed = ", ".join(r.scanner_errors.keys())
             status = f"SCAN FAILED ({failed})"
@@ -3704,6 +3743,7 @@ def _write_output_vars(summary, filepath: str) -> None:
         f"issue_count={summary.total_count}",
         f"findings_count={summary.total_count}",
         f"passed={'true' if summary.passed else 'false'}",
+        f"outcome={summary.outcome}",
     ]
 
     # Per-scanner counts when running a single scanner

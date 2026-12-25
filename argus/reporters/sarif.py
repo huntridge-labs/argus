@@ -77,17 +77,23 @@ class SarifReporter:
             },
             "results": sarif_results,
         }
-        if result.incomplete:
-            # The tool ran (executionSuccessful) but skipped part of its
-            # input, so its empty result list is not a clean bill (#492).
-            reason = result.metadata.get("incomplete_reason", "scan incomplete")
+        if result.failure_reasons:
+            # An empty result list from a tool that did not run, or skipped
+            # part of its input (#492), is not a clean bill.
+            did_not_finish = bool(result.run_errors or result.parse_error)
             run["invocations"] = [{
-                "executionSuccessful": True,
-                "toolExecutionNotifications": [{
-                    "level": "error",
-                    "descriptor": {"id": "argus/incomplete-scan"},
-                    "message": {"text": reason},
-                }],
+                "executionSuccessful": not did_not_finish,
+                "toolExecutionNotifications": [
+                    {
+                        "level": "error",
+                        "descriptor": {
+                            "id": "argus/scanner-failed" if did_not_finish
+                            else "argus/incomplete-scan",
+                        },
+                        "message": {"text": reason},
+                    }
+                    for reason in result.failure_reasons
+                ],
             }]
             run["properties"] = {"incomplete": True}
         return run

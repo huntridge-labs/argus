@@ -1692,6 +1692,7 @@ class TestSbomBatchResilience:
         )
 
         seen: list[str] = []
+        reporter = __import__("unittest.mock").mock.MagicMock()
 
         def fake_run(self, **kwargs):
             sbom_path = kwargs.get("sbom_path", "")
@@ -1716,7 +1717,7 @@ class TestSbomBatchResilience:
             "argus.scanners.get_available_scanners", lambda: [],
         )
         monkeypatch.setattr(
-            "argus.reporters.get_reporter", lambda fmt: __import__("unittest.mock").mock.MagicMock(),
+            "argus.reporters.get_reporter", lambda fmt: reporter,
         )
         monkeypatch.setattr("argus.audit.get_logger", lambda *a, **kw: __import__("logging").getLogger("test"))
         monkeypatch.setattr("argus.audit.create_manifest", lambda **kw: __import__("unittest.mock").mock.MagicMock(execution_backend=None))
@@ -1724,7 +1725,7 @@ class TestSbomBatchResilience:
 
         args = argparse.Namespace(
             command="scan", scanner=None, path=".", config=str(tmp_path / "argus.yml"),
-            formats=None, severity_threshold=None, output_dir=str(tmp_path / "out"),
+            formats=["json"], severity_threshold=None, output_dir=str(tmp_path / "out"),
             list=False, verbose=False, exclude="", no_default_excludes=False,
             dry_run=False, fail_fast=False, timeout=None, no_parallel=False,
             allow_local_versions=False, no_cache=False, no_timestamp=True,
@@ -1742,6 +1743,10 @@ class TestSbomBatchResilience:
         assert any(p.endswith("c.json") for p in seen)
         # Exit is EXIT_ERROR (batch had a failure), NOT mid-batch abort
         assert rc == EXIT_ERROR
+        # The reports name the SBOM that was not scanned.
+        summary = reporter.report.call_args.args[0]
+        assert summary.outcome == "incomplete"
+        assert summary.failed_scanners == ["sbom:a.json"]
 
     def test_clean_batch_returns_success(self, tmp_path, monkeypatch):
         """Every SBOM scans cleanly → EXIT_SUCCESS."""

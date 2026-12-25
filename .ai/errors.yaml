@@ -139,14 +139,13 @@ scn_detector_errors:
   context: 'Reporter shows Warning row but Status: PASS contradicts it'
   root_cause: "Threshold compliance (``ScanSummary.passed``) and execution\nsuccess\
     \ are independent signals. A scanner that fails to run\nproduces zero findings,\
-    \ which alone passes any threshold. The\nreporter must label PASS as ``PASS (degraded\
-    \ \u2014 some scanners\ndid not run)`` whenever any scanner has\nmetadata['execution_failed']=True,\
-    \ otherwise the Warning above\nand the Status below contradict each other.\n"
+    \ which alone passes any threshold. Reporters must\nprint ``ScanSummary.outcome``\
+    \ (pass, fail, incomplete), not ``passed``,\notherwise the Warning above and the\
+    \ Status below contradict each other.\n"
   solution:
     steps:
-    - Reporter checks for any result.metadata.get('execution_failed')
-    - "If passed and any failed: print 'Status: PASS (degraded \u2014 N did not run,\
-      \ M unparsable)'"
+    - Read ScanSummary.outcome; "incomplete" prints as Status INCOMPLETE
+    - Take the reasons from ScanResult.run_errors, parse_error or failure_reasons
     - Add --fail-on-scanner-error in CI for hard-fail behavior
   reference: argus/reporters/terminal.py::_print_status
 - pattern: 0 findings.*known to be vulnerable|JSONDecodeError.*results.json

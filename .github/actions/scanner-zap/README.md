@@ -196,7 +196,7 @@ jobs:
 | `medium_count` | Number of medium severity findings |
 | `low_count` | Number of low severity findings |
 | `info_count` | Number of informational findings |
-| `scan_status` | `passed`, `failed`, or `skipped` |
+| `scan_status` | `passed`, `failed`, `skipped`, or `incomplete` when a target was not scanned |
 
 ## Reports Generated
 

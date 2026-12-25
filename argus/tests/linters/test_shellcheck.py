@@ -91,9 +91,18 @@ class TestShellcheckLinterMeta:
         assert ShellcheckLinter.container_image
         assert "shellcheck" in ShellcheckLinter.container_image.lower()
 
-    def test_accept_returncodes_includes_findings_path(self):
-        # shellcheck exits 1 when findings exist; that's the happy path.
-        assert 1 in ShellcheckLinter.accept_returncodes
+    def test_exit_1_with_no_output_is_a_failure(self, tmp_path):
+        # `docker run` exits 1 with nothing on stdout when it can't reach
+        # the daemon. That is not "findings", and it is not clean.
+        (tmp_path / "run.sh").write_text("x\n")
+        done = subprocess.CompletedProcess(
+            [], 1, stdout="", stderr="Cannot connect to the Docker daemon",
+        )
+        with patch("argus.core.linter_template.shutil.which", return_value="/bin/tool"), \
+             patch("argus.core.linter_template.subprocess.run", return_value=done):
+            result = ShellcheckLinter().scan(str(tmp_path))
+        assert result.metadata["execution_failed"] is True
+        assert "Docker daemon" in result.metadata["execution_failure_reason"]
 
     def test_registered_in_linter_registry(self):
         from argus.linters import LINTER_REGISTRY

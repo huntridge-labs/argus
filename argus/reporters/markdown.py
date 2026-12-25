@@ -40,14 +40,17 @@ class MarkdownReporter:
         lines.append("# Argus Security Scan Results\n")
 
         # Status badge
-        if not summary.threshold_passed:
-            status = "FAIL \u274c"
-        elif not summary.complete:
-            # A scanner skipped part of its input (#492): never a pass.
-            status = "INCOMPLETE \u26a0\ufe0f"
-        else:
-            status = "PASS \u2705"
+        status = {
+            "fail": "FAIL \u274c",
+            "incomplete": "INCOMPLETE \u26a0\ufe0f",
+            "pass": "PASS \u2705",
+        }[summary.outcome]
         lines.append(f"**Status**: {status}\n")
+        if summary.outcome == "incomplete":
+            lines.append(
+                "Not every scanner finished, so this is not a clean result. "
+                "See Scanner Health below.\n"
+            )
 
         if summary.severity_threshold:
             lines.append(
@@ -94,18 +97,10 @@ class MarkdownReporter:
         # clean run even when scanners had silently fallen over —
         # which is the same class of bug surfaced for the terminal
         # reporter and the JSON validator (issues #169, #170).
-        exec_failed = [
-            r for r in summary.results if r.metadata.get("execution_failed")
-        ]
-        parse_failed = [
-            r for r in summary.results if r.metadata.get("parse_failed")
-        ]
-        partial_failed = [
-            r for r in summary.results
-            if getattr(r, "partial_failure", False)
-        ]
+        did_not_run = [r for r in summary.results if r.run_errors]
+        parse_failed = [r for r in summary.results if r.parse_error]
         incomplete = [r for r in summary.results if r.incomplete]
-        if exec_failed or parse_failed or partial_failed or incomplete:
+        if did_not_run or parse_failed or incomplete:
             lines.append("## Scanner Health\n")
             if incomplete:
                 lines.append(
@@ -116,23 +111,13 @@ class MarkdownReporter:
                     reason = r.metadata.get("incomplete_reason", "no reason recorded")
                     lines.append(f"- `{r.scanner}`: {reason}")
                 lines.append("")
-            total = len(exec_failed) + len(partial_failed)
-            if total:
+            if did_not_run:
                 lines.append(
-                    f"**{total} scanner(s) did not run cleanly:**\n"
+                    f"**{len(did_not_run)} scanner(s) did not run cleanly:**\n"
                 )
-                for r in exec_failed:
-                    reason = r.metadata.get(
-                        "execution_failure_reason", "no reason recorded",
-                    )
-                    lines.append(f"- `{r.scanner}`: {reason}")
-                for r in partial_failed:
-                    for phase in r.failed_phases:
-                        error = phase.error or "no reason recorded"
-                        lines.append(
-                            f"- `{r.scanner}`: phase `{phase.phase}` "
-                            f"failed: {error}"
-                        )
+                for r in did_not_run:
+                    for reason in r.run_errors:
+                        lines.append(f"- `{r.scanner}`: {reason}")
                 lines.append("")
             if parse_failed:
                 lines.append(
@@ -140,10 +125,7 @@ class MarkdownReporter:
                     "that could not be parsed:**\n"
                 )
                 for r in parse_failed:
-                    reason = r.metadata.get(
-                        "parse_failure_reason", "no reason recorded",
-                    )
-                    lines.append(f"- `{r.scanner}`: {reason}")
+                    lines.append(f"- `{r.scanner}`: {r.parse_error}")
                 lines.append("")
 
         # Combined deduplicated view — only makes sense when two or more

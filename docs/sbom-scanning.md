@@ -85,7 +85,7 @@ An incomplete result is never a pass:
 
 - The terminal and markdown reports show `Status: INCOMPLETE` and the reason, for example `trivy did not evaluate the SBOM's 103 OS package(s) (amzn-2023); it read the OS as 'none'`.
 - `argus-results.json` has `"passed": false`, `"complete": false` and `"incomplete_scanners": [...]`. The scanner's result carries `"incomplete": true` and its metadata has `incomplete_reason`.
-- `incomplete_scanners` is only this coverage check. A scanner that failed to run, produced output Argus couldn't parse, or had a failed phase is listed in `failed_scanners` instead, and its `phase_results` show which phase failed and why. `failed_scanners` does not change `passed` or the exit code; `--fail-on-scanner-error` does.
+- `incomplete_scanners` is only this coverage check. A scanner that failed to run, produced output Argus couldn't parse, or had a failed phase is listed in `failed_scanners` instead, and its `phase_results` show which phase failed and why. `failed_scanners` makes `outcome` `incomplete`. It does not change `passed` or the exit code; `--fail-on-scanner-error` changes the exit code.
 - SARIF adds an `error`-level `toolExecutionNotifications` entry (`argus/incomplete-scan`) to that scanner's run. JUnit adds an `incomplete` error testcase.
 - `argus scan` exits **2**, with or without `--fail-on-scanner-error`. Findings at or above the severity threshold still exit 1 first.
 

@@ -45,7 +45,7 @@ Scans project dependencies for known vulnerabilities using [Google OSV-Scanner](
 | `medium_count` | Number of medium severity findings |
 | `low_count` | Number of low severity findings |
 | `total_count` | Total vulnerability count |
-| `scan_status` | `clean` or `vulnerable` |
+| `scan_status` | `clean`, `vulnerable`, or `incomplete` when a tool did not run |
 
 ## Supported Lockfiles
 

@@ -55,10 +55,18 @@ class TestHadolintLinterMeta:
         # Required by the FileDiscoveryScanner base for shutil.which.
         assert HadolintLinter.binary == "hadolint"
 
-    def test_accept_returncodes_includes_findings_path(self):
-        # hadolint exits 1 when findings exist; that's the happy
-        # path, not an execution failure.
-        assert 1 in HadolintLinter.accept_returncodes
+    def test_exit_1_with_no_output_is_a_failure(self, tmp_path):
+        # `docker run` exits 1 with nothing on stdout when it can't reach
+        # the daemon. That is not "findings", and it is not clean.
+        (tmp_path / "Dockerfile").write_text("x\n")
+        done = subprocess.CompletedProcess(
+            [], 1, stdout="", stderr="Cannot connect to the Docker daemon",
+        )
+        with patch("argus.core.linter_template.shutil.which", return_value="/bin/tool"), \
+             patch("argus.core.linter_template.subprocess.run", return_value=done):
+            result = HadolintLinter().scan(str(tmp_path))
+        assert result.metadata["execution_failed"] is True
+        assert "Docker daemon" in result.metadata["execution_failure_reason"]
 
 
 # ---------------------------------------------------------------- #

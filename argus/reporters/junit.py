@@ -103,14 +103,14 @@ class JUnitReporter:
         # CI dashboards distinguish "scanner crashed" from "scanner
         # found a bug." ``execution_failed`` is the canonical flag
         # the engine sets on ScanResult.metadata.
-        execution_failed = bool(result.metadata.get("execution_failed"))
         parse_failed = bool(result.metadata.get("parse_failed"))
         failed_phases = result.failed_phases
+        # ``run_errors`` ends with one entry per failed phase; those get
+        # their own testcase below.
+        run_errors = result.run_errors
+        execution_errors = run_errors[:len(run_errors) - len(failed_phases)]
 
-        if (
-            not result.findings and not execution_failed and not result.incomplete
-            and not parse_failed and not failed_phases
-        ):
+        if not result.findings and not result.failure_reasons:
             # Clean scanner — emit a passing testcase so the suite
             # isn't empty.
             ET.SubElement(
@@ -147,7 +147,8 @@ class JUnitReporter:
                 failures += 1
 
         errors = 0
-        if execution_failed:
+        if execution_errors:
+            reason = "; ".join(execution_errors)
             err_case = ET.SubElement(
                 suite,
                 "testcase",
@@ -155,14 +156,9 @@ class JUnitReporter:
                 name=f"{result.scanner}: execution",
             )
             err = ET.SubElement(
-                err_case,
-                "error",
-                type="execution_failed",
-                message=str(
-                    result.metadata.get("error", "scanner execution failed")
-                ),
+                err_case, "error", type="execution_failed", message=reason,
             )
-            err.text = str(result.metadata.get("error", "scanner execution failed"))
+            err.text = reason
             tests += 1
             errors += 1
 
