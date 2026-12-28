@@ -6,7 +6,7 @@
 # ---------------------------------------------------------------------------
 # Stage 1: Compile the tree-sitter-mumps shared library
 # ---------------------------------------------------------------------------
-FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS grammar-builder
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS grammar-builder
 
 # Pinned to MITRE Public Release 23-4084 (janus-llm/tree-sitter-mumps).
 # Update in lockstep with .ai/architecture.yaml.
@@ -30,7 +30,7 @@ RUN git clone https://github.com/janus-llm/tree-sitter-mumps.git . && \
 # ---------------------------------------------------------------------------
 # Stage 2: Runtime image
 # ---------------------------------------------------------------------------
-FROM python:3.14.10-alpine@sha256:9585527f17c3a40b81ccc6ddaedf7c50752e761dab54968009f7a4b634d4cc67
+FROM python:3.14.11-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
 
 LABEL org.opencontainers.image.source="https://github.com/huntridge-labs/argus"
 LABEL org.opencontainers.image.description="Argus MUMPS / M language SAST scanner"
