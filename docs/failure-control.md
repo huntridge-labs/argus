@@ -63,6 +63,23 @@ scanners:
 >
 > Or pass `--severity-threshold none` for a single run.
 
+### A path or config that isn't there
+
+`argus scan` stops with exit code 2 before it scans when any of these is missing:
+
+- the file in `--config`
+- the path in `--path` or `--discover`, or in `containers.search_paths`
+- the `path:` in `argus.yml` of a scanner that is about to run
+
+`argus collect` does the same for its input directory.
+
+> [!IMPORTANT]
+> **Upgrading from 1.17.x:** these runs used to scan nothing, or scan with an auto-detected config, and still exit 0. If a job starts to fail with `not found`, fix the path, or drop the flag to scan the current directory.
+>
+> The `paths` input of the linter actions and `scanner-opengrep` takes one path. A list such as `src tests` was documented, but nothing was scanned. Use one step per path.
+
+`argus scan` also exits 2 when `argus.yml` turns on the `container` scanner and lists images under `containers:`. Only `argus scan container` scans those. Run that command for the images, and set `scanners.container.enabled: false` for `argus scan`.
+
 ### Composite Actions (GitHub Actions)
 
 Set the `fail_on_severity` input on each action:

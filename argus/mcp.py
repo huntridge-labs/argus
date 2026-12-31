@@ -203,6 +203,9 @@ async def argus_scan(
         for scanner_cls in get_available_scanners():
             engine.register_scanner(scanner_cls())
 
+        if not Path(path).exists():
+            raise FileNotFoundError(f"path not found: {path}")
+
         summary = engine.run(
             scanner_names=scanners,
             path=path,

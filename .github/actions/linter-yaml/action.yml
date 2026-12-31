@@ -25,7 +25,7 @@ inputs:
     required: false
     default: ''
   paths:
-    description: 'Paths to lint (space-separated). Defaults to entire repository.'
+    description: 'File or folder to lint (one path). Defaults to entire repository.'
     required: false
     default: '.'
   python_version:

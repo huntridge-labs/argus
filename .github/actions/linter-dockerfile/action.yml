@@ -20,7 +20,7 @@ inputs:
     required: false
     default: 'false'
   paths:
-    description: 'Paths to search for Dockerfiles (space-separated). Defaults to entire repository.'
+    description: 'File or folder to check for Dockerfiles (one path). Defaults to entire repository.'
     required: false
     default: '.'
   config_file:

@@ -31,7 +31,7 @@ inputs:
     required: false
     default: 'auto'
   paths:
-    description: 'Paths to scan (space-separated)'
+    description: 'File or folder to scan (one path)'
     required: false
     default: '.'
   enable_code_security:

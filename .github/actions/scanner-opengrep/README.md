@@ -28,7 +28,7 @@ This composite action runs OpenGrep, a pattern-based static analysis tool, to de
 | Input | Description | Required | Default |
 |-------|-------------|----------|---------|
 | `config` | OpenGrep config (auto, p/default, p/security-audit, or path to custom rules) | No | `auto` |
-| `paths` | Paths to scan (space-separated) | No | `.` |
+| `paths` | File or folder to scan (one path) | No | `.` |
 | `enable_code_security` | Upload SARIF to GitHub Security tab | No | `false` |
 | `fail_on_severity` | Fail at or above severity: none, low, medium, high | No | `none` |
 

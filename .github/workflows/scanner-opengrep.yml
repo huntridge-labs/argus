@@ -38,7 +38,7 @@ on:
         type: string
         default: 'auto'
       opengrep_paths:
-        description: 'Paths to scan (space-separated)'
+        description: 'File or folder to scan (one path)'
         required: false
         type: string
         default: '.'

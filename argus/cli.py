@@ -1731,6 +1731,13 @@ def cmd_scan(args: argparse.Namespace) -> int:
         except ImportError:
             pass
 
+    # A path the user named and got wrong scans nothing. That is an error,
+    # never a pass (ADR-037).
+    error = _missing_flag_path(args)
+    if error:
+        print(f"Error: {error}", file=sys.stderr)
+        return EXIT_ERROR
+
     # Container lifecycle — activated by EITHER CLI flags OR a config
     # file with a populated ``containers:`` block. Load config first
     # so a config-only invocation (``argus scan container --config
@@ -1748,6 +1755,14 @@ def cmd_scan(args: argparse.Namespace) -> int:
             _is_container_lifecycle(args)
             or _container_config_has_targets(container_config)
         ):
+            for path in container_config.get("search_paths") or []:
+                if not Path(str(path)).exists():
+                    print(
+                        f"Error: path not found: {path} "
+                        "(containers.search_paths in your config)",
+                        file=sys.stderr,
+                    )
+                    return EXIT_ERROR
             return _cmd_container_scan(args, container_config=container_config)
 
         print(
@@ -1787,6 +1802,75 @@ def cmd_scan(args: argparse.Namespace) -> int:
         return EXIT_ERROR
 
     return _cmd_source_scan(args)
+
+
+def _missing_flag_path(args: argparse.Namespace) -> str | None:
+    """The error for a ``--config``, ``--path`` or ``--discover`` that isn't there."""
+    config = getattr(args, "config", None)
+    # Not is_file(): a pipe such as ``--config <(...)`` is fine.
+    if config and (not Path(config).exists() or Path(config).is_dir()):
+        return f"config file not found: {config} (--config)"
+    if getattr(args, "list", False):
+        return None
+    if getattr(args, "discover", None) == "":
+        return "--discover needs a path, got an empty value"
+    for flag in ("path", "discover"):
+        value = getattr(args, flag, None)
+        if value and not Path(value).exists():
+            return f"path not found: {value} (--{flag})"
+    return None
+
+
+def _missing_config_path(args: argparse.Namespace, config) -> str | None:
+    """The error for a scanner about to run on an argus.yml ``path:`` that isn't there."""
+    if args.path or args.list or getattr(args, "sbom", None):
+        return None  # argus.yml paths aren't used
+    names = [args.scanner] if args.scanner else [
+        name for name, scanner in config.scanners.items() if scanner.enabled
+    ]
+    for name in names:
+        path = config.get_scanner_config(name).path
+        if path and not Path(path).exists():
+            return f"path not found: {path} (scanners.{name}.path in your config)"
+    return None
+
+
+def _unscanned_containers(args: argparse.Namespace) -> tuple[str, bool] | None:
+    """Tell the user when a source scan leaves argus.yml's images unscanned.
+
+    Only ``argus scan container`` reads the ``containers:`` block. Returns
+    ``(message, stop)``: stop when argus.yml also turns on the ``container``
+    scanner, so images were asked for and none would be scanned. Without
+    that, running both commands on one file is a normal setup and gets a
+    note. ``scanners.container.enabled: false`` is a choice, so no note.
+    """
+    if args.scanner or args.list or getattr(args, "sbom", None):
+        return None
+    if args.config and not Path(args.config).is_file():
+        return None  # a pipe, already read to its end
+    try:
+        path, raw = _read_config_file(args)
+    except ValueError:
+        return None  # the config loader reports it
+    if not _container_config_has_targets(raw.get("containers")):
+        return None
+    scanners = raw.get("scanners")
+    block = scanners.get("container") if isinstance(scanners, dict) else None
+    on = isinstance(scanners, dict) and "container" in scanners
+    if isinstance(block, dict):
+        if block.get("image_ref"):
+            return None
+        on = on and block.get("enabled", True) is not False
+        if not on:
+            return None
+    command = "argus scan container" + (f" --config {args.config}" if args.config else "")
+    message = (
+        f"{path} lists container images, but 'argus scan' doesn't scan them. "
+        f"Run '{command}'"
+    )
+    if on:
+        return f"{message}, and set scanners.container.enabled: false for this command.", True
+    return f"{message} for those.", False
 
 
 def _is_container_lifecycle(args: argparse.Namespace) -> bool:
@@ -2064,6 +2148,17 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
     except Exception as exc:
         print(f"Error: failed to load config: {exc}", file=sys.stderr)
         return EXIT_ERROR
+
+    error = _missing_config_path(args, config)
+    if error:
+        print(f"Error: {error}", file=sys.stderr)
+        return EXIT_ERROR
+    unscanned = _unscanned_containers(args)
+    if unscanned:
+        message, stop = unscanned
+        print(f"{'Error' if stop else 'Note'}: {message}", file=sys.stderr)
+        if stop:
+            return EXIT_ERROR
 
     # Override config with CLI arguments
     if args.severity_threshold:
@@ -4223,6 +4318,10 @@ def cmd_collect(args: argparse.Namespace) -> int:
     """Execute the collect subcommand — merge parallel CI results."""
     from argus.collect import collect_results
     from argus.audit import get_logger
+
+    if not Path(args.input_dir).is_dir():
+        print(f"Error: input directory not found: {args.input_dir}", file=sys.stderr)
+        return EXIT_ERROR
 
     log = get_logger("argus.collect", verbose=args.verbose)
     log.info("Collecting results from %s", args.input_dir)

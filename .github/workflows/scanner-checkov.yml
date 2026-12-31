@@ -76,6 +76,10 @@ jobs:
 
       - name: Run scan
         run: |
+          if [ "$SCAN_PATH" = infrastructure ] && [ ! -e infrastructure ]; then
+            echo "::notice::Checkov skipped: no infrastructure folder. Set iac_path to scan another one."
+            exit 0
+          fi
           python -m argus scan checkov \
             --path "$SCAN_PATH" \
             --severity-threshold "$SEVERITY_THRESHOLD" \
