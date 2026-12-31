@@ -72,12 +72,12 @@ class TestParseVulnerableChanges:
         assert result["total"] == 0
 
     def test_malformed_json(self):
-        result = parse_mod.parse_vulnerable_changes("{not json")
-        assert result["total"] == 0
+        with pytest.raises(ValueError):
+            parse_mod.parse_vulnerable_changes("{not json")
 
     def test_non_list_json(self):
-        result = parse_mod.parse_vulnerable_changes('{"key": "value"}')
-        assert result["total"] == 0
+        with pytest.raises(ValueError):
+            parse_mod.parse_vulnerable_changes('{"key": "value"}')
 
     def test_moderate_maps_to_medium(self):
         changes = [
@@ -133,12 +133,12 @@ class TestParseLicenseChanges:
         assert result["count"] == 0
 
     def test_malformed_json(self):
-        result = parse_mod.parse_license_changes("{bad")
-        assert result["count"] == 0
+        with pytest.raises(ValueError):
+            parse_mod.parse_license_changes("{bad")
 
     def test_non_list_json(self):
-        result = parse_mod.parse_license_changes('{"key": "value"}')
-        assert result["count"] == 0
+        with pytest.raises(ValueError):
+            parse_mod.parse_license_changes('{"key": "value"}')
 
     def test_invalid_entries_skipped(self):
         changes = ["not-a-dict", {"name": "valid", "license": "MIT"}]
