@@ -95,6 +95,17 @@ CUSTOM_IMAGES = {
 }
 
 
+# The tool inside each custom image. These images are tagged with the Argus
+# version, so the tag can't tell which Bandit is in there. Keep in step with
+# the ``ARG *_VERSION`` pins in docker/ (a test compares them). Between a pin
+# bump and the next release, the published image still has the older tool.
+BUNDLED_TOOL_VERSIONS = {
+    "bandit": "1.9.4",
+    "semgrep": "2.2.0",  # opengrep
+    "supply-chain": "1.33.1",  # zizmor
+}
+
+
 # Aliases for scanners whose name differs from the image key
 _ALIASES = {
     "opengrep": "semgrep",
@@ -135,13 +146,17 @@ def expected_version(container_image: str) -> str | None:
 
 
 def get_expected_version(scanner_name: str) -> str | None:
-    """Extract the pinned tool version from the container image tag for a scanner.
+    """The tool version Argus pins for a scanner, or ``None`` when unknown.
 
-    Convenience wrapper that resolves the scanner name to its container
-    image via :func:`get_image`, then delegates to :func:`expected_version`.
+    Read from the image tag for official images and from
+    :data:`BUNDLED_TOOL_VERSIONS` for the images Argus builds. A tag such
+    as ``latest`` is not a version, so it gives ``None``.
     """
-    image = get_image(scanner_name)
-    return expected_version(image)
+    key = _ALIASES.get(scanner_name, scanner_name)
+    if key in CUSTOM_IMAGES:
+        return BUNDLED_TOOL_VERSIONS.get(key)
+    version = expected_version(get_image(scanner_name))
+    return version if version and version[0].isdigit() else None
 
 
 # Scanner → container cache path mappings.

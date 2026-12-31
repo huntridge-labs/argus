@@ -47,7 +47,7 @@ execution:
   backend: local
 ```
 
-This loses Argus's version pinning: the engine warns about scanner-version drift unless you also pass `--allow-local-versions`. Fine for one-off triage, not for CI.
+Where Argus pins a tool's version, it runs your local copy only when the version matches. Otherwise that scanner fails with `version mismatch` and names the version to install. Pass `--allow-local-versions` to use what you have. Fine for one-off triage, not for CI.
 
 </details>
 
