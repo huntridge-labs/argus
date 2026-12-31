@@ -13,12 +13,12 @@
     "cz-conventional-changelog": "^6.1.3",
     "husky": "^9.1.7",
     "is-ci": "^4.1.0",
-    "release-it": "^21.2.0"
+    "release-it": "^21.3.0"
   },
   "dependencies": {
     "@digitalroute/cz-conventional-changelog-for-jira": "^8.0.1",
     "@octokit/plugin-paginate-rest": "^16.0.0",
-    "conventional-changelog-conventionalcommits": "^10.4.1",
+    "conventional-changelog-conventionalcommits": "^10.4.3",
     "cz-emoji-conventional": "^1.3.0",
     "dateformat": "^5.0.5",
     "husky": "^9.1.7"
@@ -31,7 +31,7 @@
     "validate": "python tests/unit/actions/validate-action-schemas.py",
     "commitizen": "commitizen init cz-conventional-changelog --save-dev --save-exact --force",
     "release": "release-it",
-    "release:dry": "release-it --dry-run",
+    "release:dry": "release-it --dry-run --no-git.push",
     "release:ci": "release-it --ci",
     "release:preview": "release-it --dry-run --ci",
     "release:changelog": "release-it --changelog --dry-run",
