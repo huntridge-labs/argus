@@ -327,8 +327,15 @@ def _finding_key(f: Finding) -> tuple[str, str, str]:
     would collapse every bandit finding of a given rule into one row
     regardless of file, and location alone breaks when the same line
     triggers multiple scanners or multiple rules.
+
+    Older results may say ``/workspace/app.py`` (the container mount) for
+    what is now ``app.py``. Both are the same file. So are the
+    ``workflows/ci.yml`` and ``.github/workflows/ci.yml`` of supply-chain.
     """
-    return (f.scanner or "", f.id or "", f.location or "")
+    location = (f.location or "").removeprefix("/workspace/")
+    if f.scanner == "supply-chain":
+        location = location.removeprefix(".github/")
+    return (f.scanner or "", f.id or "", location)
 
 
 def diff_scans(before: Iterable[Finding], after: Iterable[Finding]) -> dict:
