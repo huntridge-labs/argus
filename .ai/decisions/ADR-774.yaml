@@ -1,0 +1,26 @@
+id: ADR-774
+title: Warn, don't fail, when a vendor moves a tag we pin by digest
+date: '2026-12-31'
+status: proposed
+context: |-
+  `check_container_images` asks the registry about `tag@digest`. When a vendor
+  re-pushes a tag, that fails even though the pinned digest still resolves and
+  users still pull it. ZAP does this often. The 7-day wait stops us re-pinning
+  right away, so main and every PR stayed red for a week, and later steps in the
+  same job were skipped.
+decision: |-
+  - For a third-party image, a moved tag is a warning (a GitHub annotation) as
+    long as the pinned digest still resolves.
+  - It still fails when the digest is gone, and for our own images. The release
+    gate needs that to catch a version tag that was never promoted.
+alternatives_considered:
+- name: Ask about the digest alone for every image
+  rejected_because: It hides moved tags, which is also what a hijacked tag looks like, and the release gate could no longer catch a missed promotion.
+- name: Re-pin to the new digest each time
+  rejected_because: It breaks the 7-day wait, and the next re-push turns main red again.
+consequences:
+  positive:
+  - A vendor rebuild no longer blocks unrelated PRs or a release.
+  - The checks after it in the same job run again.
+  negative:
+  - A warning is easier to miss than a red check. Someone still has to confirm the vendor pushed the image and re-pin it.

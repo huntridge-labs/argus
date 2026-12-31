@@ -16,19 +16,29 @@ for a reason no commit caused:
     The registry is rate-limiting or unreachable. Says nothing about the
     pin. Anonymous Docker Hub pulls hit this routinely on shared runners.
 
-By default both fail, so the release gate keeps verifying every manifest
+``manifest verification failed``
+    The tag now points somewhere other than the digest we pinned. A vendor
+    rebuild does this and so does a hijacked tag, so it is always reported.
+    For a third-party image whose pinned digest still resolves it is a
+    warning, because users pull the digest and are unaffected (ADR-774). For
+    our own images it is a failure: the release gate relies on it to prove
+    each version tag was promoted to the right image.
+
+By default registry errors fail too, so the release gate keeps verifying every manifest
 before publishing. Pass ``--tolerate-registry-errors`` (PR CI does) to
 report the unreachable ones without failing, while a genuinely bad pin
 still fails.
 
 Exit codes:
-  0 — all images resolve (or only unreachable ones, when tolerated)
+  0 — all images resolve (moved third-party tags are reported as warnings,
+      and unreachable registries too, when tolerated)
   1 — at least one pin is genuinely bad, or a registry was unreachable
       without ``--tolerate-registry-errors``
   2 — docker not available (skipped, not a failure)
 """
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -53,6 +63,9 @@ TRANSIENT_MARKERS = (
     "eof",
     "timed out",
 )
+
+# Docker's wording when the tag resolves but not to the digest beside it.
+MOVED_TAG_MARKER = "manifest verification failed"
 
 RETRY_DELAY_SECONDS = 3
 INSPECT_TIMEOUT_SECONDS = 30
@@ -99,6 +112,21 @@ def inspect_with_retry(image: str, attempts: int = 2) -> subprocess.CompletedPro
     return result
 
 
+def warn_moved_tags(moved: list[tuple[str, str]]) -> None:
+    """Report tags that no longer match their pin, as annotations on GitHub."""
+    print(f"{len(moved)} third-party tag(s) moved since we pinned them:")
+    for name, image in moved:
+        message = (
+            f"{name}: {image} no longer matches its tag. The pinned digest "
+            "still resolves, so scans are unaffected. Confirm the vendor "
+            "pushed the new image, then re-pin it."
+        )
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::warning title=Container tag moved::{message}")
+        else:
+            print(f"  {message}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -109,6 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    from argus.container_runtime import manifest_ref
     from argus.containers import OFFICIAL_IMAGES, CUSTOM_IMAGES
 
     if not shutil.which("docker"):
@@ -120,12 +149,21 @@ def main(argv: list[str] | None = None) -> int:
 
     bad_pins: list[tuple[str, str, str]] = []
     unreachable: list[tuple[str, str, str]] = []
+    moved: list[tuple[str, str]] = []
 
     for name, image in sorted(all_images.items()):
         result = inspect_with_retry(image)
         if result.returncode == 0:
             print(f"  ✅ {name:<20} {image}")
             continue
+
+        if name not in CUSTOM_IMAGES and MOVED_TAG_MARKER in result.stderr.lower():
+            result = inspect_with_retry(manifest_ref(image))
+            if result.returncode == 0:
+                print(f"  ⚠️  {name:<20} {image}")
+                print("     tag moved; the pinned digest still resolves")
+                moved.append((name, image))
+                continue
 
         err = result.stderr.strip().split("\n")[0][:120]
         if is_transient(err):
@@ -138,6 +176,9 @@ def main(argv: list[str] | None = None) -> int:
             bad_pins.append((name, image, err))
 
     print()
+    if moved:
+        warn_moved_tags(moved)
+
     if bad_pins:
         print(f"{len(bad_pins)} image(s) failed manifest check:")
         for name, image, _ in bad_pins:
@@ -165,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
         print("\nEvery pin that could be checked resolves.")
         return 0
 
-    print("All images resolve.")
+    print("All pinned images resolve.")
     return 0
 
 
