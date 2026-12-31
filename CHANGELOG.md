@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [1.17.3](https://github.com/huntridge-labs/argus/compare/1.17.2...1.17.3) (2026-12-31)
+
+### Bug Fixes
+
+* **ci:** warn when a vendor moves a tag we pin by digest ([#776](https://github.com/huntridge-labs/argus/issues/776)) ([d166a52](https://github.com/huntridge-labs/argus/commit/d166a5252440466c701a461b956c283e8f794d43))
+* **deps:** bump js-yaml to 4.3.3 for CVE-2026-162278 ([#777](https://github.com/huntridge-labs/argus/issues/777)) ([f6fd039](https://github.com/huntridge-labs/argus/commit/f6fd039dc5379d60d9045e5baeee5a236f13974b))
+
+### Security Tools
+
+* **deps:** Update ghcr.io/google/osv-scanner Docker tag to v2.8.1 ([#704](https://github.com/huntridge-labs/argus/issues/704)) ([11de197](https://github.com/huntridge-labs/argus/commit/11de1970abedf544077e6f2a1d8c8d0b13ef3384))
+
+### Dependencies
+
+* **deps:** bump the docker-all group across 2 directories with 3 updates ([#770](https://github.com/huntridge-labs/argus/issues/770)) ([e0b45a3](https://github.com/huntridge-labs/argus/commit/e0b45a3653b96513e51e0e37e0b8f166fa970347))
+* **deps:** bump the npm-minor-patch group with 2 updates ([#769](https://github.com/huntridge-labs/argus/issues/769)) ([81de82d](https://github.com/huntridge-labs/argus/commit/81de82d8299ebc75285636e427747298cfabe143))
+* **deps:** Update ci-tool-pins ([#767](https://github.com/huntridge-labs/argus/issues/767)) ([7aa7aa2](https://github.com/huntridge-labs/argus/commit/7aa7aa271da0c38379bc0cb156c848e4f5ff2924))
+* **deps:** Update cli-scanners to v0.124.0 ([#771](https://github.com/huntridge-labs/argus/issues/771)) ([ff0590b](https://github.com/huntridge-labs/argus/commit/ff0590ba7a235d73a4895c751f2fe0c500db76a2))
+* **deps:** Update container-images ([#772](https://github.com/huntridge-labs/argus/issues/772)) ([2478cb0](https://github.com/huntridge-labs/argus/commit/2478cb0abb9b6331ad212b35cf0d2d351f8c2118))
+* **deps:** Update github-actions-minor-patch ([#701](https://github.com/huntridge-labs/argus/issues/701)) ([71c3ec2](https://github.com/huntridge-labs/argus/commit/71c3ec253cc68a2627c728b5fa92ac4b1d2aeb4b))
+* **deps:** Update python-deps ([#768](https://github.com/huntridge-labs/argus/issues/768)) ([81fabe4](https://github.com/huntridge-labs/argus/commit/81fabe47ae74b7863bd897277f73f3bc0aa05a1e))
+
+
 ## [1.17.2](https://github.com/huntridge-labs/argus/compare/1.17.1...1.17.2) (2026-12-24)
 
 ### Bug Fixes
