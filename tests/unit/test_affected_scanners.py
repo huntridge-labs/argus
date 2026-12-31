@@ -52,6 +52,17 @@ class TestAffectedScanners:
         # not cross-cutting).
         assert affected_scanners(["argus/reporters/terminal.py"]) == []
 
+    def test_linter_without_a_container_image_is_left_out(self):
+        # lint-python only runs locally, so no container smoke test matches
+        # it. Naming it made `pytest -k` select nothing and exit 5 (#737).
+        assert affected_scanners(["argus/linters/python_lint.py"]) == []
+
+    def test_linter_with_a_container_image_is_kept(self):
+        assert affected_scanners([
+            "argus/linters/python_lint.py",
+            "argus/linters/hadolint.py",
+        ]) == ["lint-dockerfile"]
+
 
 class TestChangedFiles:
     def test_parses_git_diff_output(self):
