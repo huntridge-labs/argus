@@ -3842,23 +3842,31 @@ def cmd_validate(args: argparse.Namespace) -> int:
         else:
             print(f"\n✅ {config_path} is valid ({len(warnings)} warning(s))")
 
+    # The summary below reads these blocks as mappings. When one isn't, the
+    # error is already printed above, so stop here.
+    if any(
+        not isinstance(data.get(key) or {}, dict)
+        for key in ("scanners", "reporting", "execution")
+    ):
+        return EXIT_ERROR
+
     # Show summary with enabled/disabled breakdown
-    scanners = data.get("scanners", {})
+    scanners = data.get("scanners") or {}
     enabled_names = []
     disabled_names = []
     for name, cfg in scanners.items():
         if isinstance(cfg, dict) and not cfg.get("enabled", True):
-            disabled_names.append(name)
+            disabled_names.append(str(name))
         else:
-            enabled_names.append(name)
+            enabled_names.append(str(name))
     print(f"   Scanners: {len(enabled_names)} enabled, {len(disabled_names)} disabled")
     if enabled_names:
         print(f"     enabled:  {', '.join(enabled_names)}")
     if disabled_names:
         print(f"     disabled: {', '.join(disabled_names)}")
-    fmt = data.get("reporting", {}).get("formats", ["terminal"])
-    print(f"   Formats: {', '.join(fmt) if isinstance(fmt, list) else fmt}")
-    backend = data.get("execution", {}).get("backend", "auto")
+    fmt = (data.get("reporting") or {}).get("formats", ["terminal"])
+    print(f"   Formats: {', '.join(map(str, fmt)) if isinstance(fmt, list) else fmt}")
+    backend = (data.get("execution") or {}).get("backend", "auto")
     print(f"   Backend: {backend}")
 
     # Containers: only printed when the block exists and is structurally
@@ -3871,11 +3879,13 @@ def cmd_validate(args: argparse.Namespace) -> int:
         images = containers.get("images") or []
         discover = containers.get("discover", False)
         search_paths = containers.get("search_paths") or []
+        if not isinstance(search_paths, list):
+            search_paths = [search_paths]
         parts = []
         if isinstance(images, list) and images:
             parts.append(f"{len(images)} image(s)")
         if discover:
-            paths_str = ", ".join(search_paths) if search_paths else "."
+            paths_str = ", ".join(map(str, search_paths)) or "."
             parts.append(f"discover from {paths_str}")
         summary = " + ".join(parts) if parts else "no targets"
         print(f"   Containers: {summary}")
@@ -4074,18 +4084,18 @@ def _render_scanner_table(
         check_registry_reachability,
         short_ref,
     )
-    from argus.preflight.tool_check import (
-        check_scanner_readiness,
-        container_runtime_available,
-        unavailable_names,
-    )
+    from argus.container_runtime import runtime_cmd, runtime_state
+    from argus.preflight.tool_check import check_scanner_readiness, unavailable_names
     from argus.scanners import SCANNER_REGISTRY
 
-    statuses = check_scanner_readiness(enabled_names, backend=backend, registry=registry)
+    runtime = "absent" if backend == "local" else runtime_state()
+    statuses = check_scanner_readiness(
+        enabled_names, backend=backend, registry=registry, runtime=runtime,
+    )
 
     if registry:
         print(f"\n   Registry: {registry}")
-    if registry_map:
+    if isinstance(registry_map, dict) and registry_map:
         print(f"   Registry map: {len(registry_map)} upstream(s)")
     print("\n   Scanners:")
 
@@ -4109,10 +4119,14 @@ def _render_scanner_table(
             install_cmd = cls().install_command() or "see docs"
             if backend == "local":
                 print(f"     ❌ {name:<{name_col}} not found (install: {install_cmd})")
-            elif not container_runtime_available():
+            elif runtime == "stopped":
+                print(f"     ❌ {name:<{name_col}} {runtime_cmd()} is not running (or install: {install_cmd})")
+            elif runtime == "absent":
                 print(f"     ❌ {name:<{name_col}} not found, no container runtime (install: {install_cmd})")
             else:
                 print(f"     ❌ {name:<{name_col}} not found, no container image (install: {install_cmd})")
+            if probe and runtime == "stopped" and status.image:
+                container_rows.append((idx, status.image, name, list(status.network_deps)))
 
     probe_failures = 0
 
@@ -4160,7 +4174,12 @@ def _render_scanner_table(
         )
         probe_failures = sum(1 for r in results if r.status == "fail")
 
-    if not container_runtime_available() and backend != "local":
+    if runtime == "stopped":
+        print(
+            f"\n   ⚠️  {runtime_cmd()} is installed but not running. Start it, "
+            "or scanners without local installs will fail"
+        )
+    elif runtime == "absent" and backend != "local":
         print(
             "\n   ⚠️  No container runtime found (docker, podman, or nerdctl) — "
             "scanners without local installs will fail"

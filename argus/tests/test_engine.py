@@ -3259,8 +3259,8 @@ class TestContainerScannerSourceResolution:
         assert phase.status == "failed"
         # Error message points the user at the config knobs.
         assert phase.error
-        assert "containers.images" in phase.error
-        assert "containers.discover" in phase.error
+        assert "scanners.container.image_ref" in phase.error
+        assert "argus scan container" in phase.error
 
     def test_container_with_image_ref_runs_normally(self):
         """Sanity check: when ``image_ref`` IS provided, no partial-

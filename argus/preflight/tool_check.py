@@ -3,23 +3,14 @@
 Extracted from `argus validate --check-tools` so the same logic can drive
 `argus init` (so users see what's runnable on this machine right after
 generating a config) and end-of-scan nudges (so a user who just got an
-empty scan knows *why* and where to look). Keep this module free of I/O
-so callers own their own formatting.
+empty scan knows *why* and where to look). Nothing here prints, so
+callers own their own formatting.
 """
 
 from __future__ import annotations
 
-import shutil
-
+from argus import container_runtime
 from argus.preflight.report_body import ToolStatus
-
-
-CONTAINER_RUNTIMES = ("docker", "podman", "nerdctl")
-
-
-def container_runtime_available() -> bool:
-    """True if docker, podman, or nerdctl is on PATH."""
-    return any(shutil.which(r) for r in CONTAINER_RUNTIMES)
 
 
 def resolve_image(image: str, registry: str) -> str:
@@ -36,20 +27,25 @@ def check_scanner_readiness(
     scanner_names: list[str],
     backend: str = "auto",
     registry: str = "",
+    runtime: str | None = None,
 ) -> list[ToolStatus]:
-    """Return a ToolStatus per scanner name — no I/O, no printing.
+    """Return a ToolStatus per scanner name.
 
     A scanner is available when (a) its local binary is installed, or
-    (b) the backend allows containers and a container runtime + image are
-    both present. Unknown scanners are reported as unavailable with
+    (b) the backend allows containers, a container runtime is running and
+    the scanner has an image. Unknown scanners are reported as unavailable with
     method="none" rather than raising, so callers can surface a full
     status table even when the config references typos.
+
+    ``runtime`` is a ``container_runtime.runtime_state()`` result the caller
+    already has; omit it to ask here.
     """
     from argus.containers import get_image
     from argus.preflight.network_deps import get_network_deps
     from argus.scanners import SCANNER_REGISTRY
 
-    runtime_ok = container_runtime_available()
+    if runtime is None:
+        runtime = "absent" if backend == "local" else container_runtime.runtime_state()
     statuses: list[ToolStatus] = []
 
     for name in scanner_names:
@@ -68,8 +64,11 @@ def check_scanner_readiness(
             statuses.append(ToolStatus(name, True, "local", network_deps=net_deps))
         elif backend == "local":
             statuses.append(ToolStatus(name, False, "none", network_deps=net_deps))
-        elif not runtime_ok:
-            statuses.append(ToolStatus(name, False, "none", network_deps=net_deps))
+        elif runtime != "running":
+            # Keep the image: a registry check doesn't need the daemon
+            statuses.append(
+                ToolStatus(name, False, "none", image=image or None, network_deps=net_deps)
+            )
         elif image:
             statuses.append(
                 ToolStatus(name, True, "container", image=image, network_deps=net_deps)

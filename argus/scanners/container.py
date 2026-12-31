@@ -446,11 +446,9 @@ class ContainerScanner:
         image_ref = config.get("image_ref")
         if not image_ref:
             error = (
-                "container scanner enabled but no images or discover "
-                "paths configured. Add containers.images: or "
-                "containers.discover: to argus.yml, set --image / "
-                "--discover on the CLI, or remove container: from the "
-                "scanner list."
+                "no image to scan. Set scanners.container.image_ref in "
+                "argus.yml, or run 'argus scan container', which reads "
+                "containers: from argus.yml and takes --image / --discover."
             )
             return ScanResult(
                 scanner=self.name,

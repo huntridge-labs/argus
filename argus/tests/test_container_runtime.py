@@ -786,3 +786,26 @@ class TestLocalImageArchProbe:
             "app:1", policy="if-not-present", platform="linux/arm64",
         ) is True
         assert mock_run.call_count == 2  # no pull
+
+
+class TestRuntimeState:
+    def test_absent_without_a_cli(self, monkeypatch):
+        monkeypatch.delenv("ARGUS_CONTAINER_RUNTIME", raising=False)
+        monkeypatch.setattr("shutil.which", lambda name: None)
+        assert cr.runtime_state() == "absent"
+
+    @pytest.mark.parametrize("returncode,expected", [(0, "running"), (1, "stopped")])
+    def test_asks_the_runtime_that_scans_would_use(self, monkeypatch, returncode, expected):
+        _only_podman(monkeypatch)
+        run = MagicMock(return_value=MagicMock(returncode=returncode))
+        monkeypatch.setattr(cr.subprocess, "run", run)
+
+        assert cr.runtime_state() == expected
+        assert run.call_args.args[0] == ["podman", "info"]
+
+    def test_a_hung_daemon_counts_as_stopped(self, monkeypatch):
+        _only_docker(monkeypatch)
+        monkeypatch.setattr(cr.subprocess, "run", MagicMock(
+            side_effect=cr.subprocess.TimeoutExpired("docker", 5),
+        ))
+        assert cr.runtime_state() == "stopped"
