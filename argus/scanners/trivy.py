@@ -8,7 +8,6 @@ and image-based Trivy invocations remain the container scanner's job.
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 import tempfile
@@ -16,11 +15,19 @@ from pathlib import Path
 
 from argus.containers import get_image
 from argus.core.models import Finding, ScanResult, Severity
-from argus.core.scanner_template import workspace_file
+from argus.core.scanner_template import exit_code_failure, workspace_file
 from argus.core.version import parse_tool_version
 
 from argus.core.sbom_coverage import trivy_coverage
-from argus.scanners._vuln_parsers import parse_trivy_report, trivy_db_built
+from argus.scanners._vuln_parsers import (
+    load_report,
+    parse_trivy_report,
+    trivy_db_built,
+)
+
+# A config file can make findings, or an end-of-life OS, change the exit code.
+# Argus gates on the report, so a non-zero exit always means an error.
+_EXIT_FLAGS = ("--exit-code", "0", "--exit-on-eol", "0")
 
 
 class TrivyScanner:
@@ -33,6 +40,7 @@ class TrivyScanner:
     container_image = get_image("trivy")
     supports_sbom = True
     supports_vex = True
+    ok_exit_codes = (0,)
 
     def container_args(self, config: dict | None = None) -> list[str]:
         """Container args for ``aquasec/trivy``.
@@ -55,6 +63,7 @@ class TrivyScanner:
             "sbom",
             "--format", "json",
             "--output", "/output/results.json",
+            *_EXIT_FLAGS,
             *vex_cli_flags(config, in_container=True),
             *_native_file_flags(config, "/workspace"),
             mount,
@@ -90,6 +99,7 @@ class TrivyScanner:
                 "trivy", "sbom",
                 "--format", "json",
                 "--output", str(output_file),
+                *_EXIT_FLAGS,
                 *vex_cli_flags(config, in_container=False),
                 *_native_file_flags(config, path),
                 str(sbom_path),
@@ -106,7 +116,17 @@ class TrivyScanner:
                         "returncode": result.returncode,
                     },
                 )
-            findings, extra = _split_parsed(self.parse_results(output_file))
+            try:
+                findings, extra = self.parse_results(output_file)
+            except (OSError, ValueError) as exc:
+                findings, extra = [], {
+                    "parse_failed": True,
+                    "parse_failure_reason": f"{type(exc).__name__}: {exc}",
+                }
+            failure = exit_code_failure(self, result.returncode, result.stderr)
+            if failure:
+                extra.pop("parse_failed", None)
+                extra.pop("parse_failure_reason", None)
             return ScanResult(
                 scanner=self.name,
                 findings=findings,
@@ -114,6 +134,7 @@ class TrivyScanner:
                     "returncode": result.returncode,
                     "sbom_path": str(sbom_path),
                     **extra,
+                    **failure,
                 },
             )
 
@@ -137,23 +158,11 @@ class TrivyScanner:
         ``coverage`` says whether trivy evaluated the SBOM's OS packages
         (see ``argus.core.sbom_coverage``); the engine merges it into
         ``ScanResult.metadata`` for the coverage guard. Unreadable output
-        returns a plain empty list.
+        raises, so the scan is reported as failed.
         """
-        try:
-            data = json.loads(Path(raw_output_path).read_text(encoding="utf-8", errors="replace"))
-        except (json.JSONDecodeError, OSError):
-            return []
-        if not isinstance(data, dict):
-            return []
+        data = load_report(raw_output_path)
         findings = parse_trivy_report(data, scanner_name=self.name, db_built=trivy_db_built())
         return findings, trivy_coverage(data)
-
-
-def _split_parsed(parsed) -> tuple[list[Finding], dict]:
-    """Unpack parse_results' ``list`` or ``(list, dict)`` return."""
-    if isinstance(parsed, tuple):
-        return parsed[0], parsed[1]
-    return parsed, {}
 
 
 def _native_file_flags(config: dict, workspace: str) -> list[str]:

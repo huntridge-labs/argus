@@ -79,10 +79,11 @@ class TestTrivyParseResults:
         findings, _coverage = TrivyScanner().parse_results(f)
         assert findings == []
 
-    def test_malformed_json_returns_empty(self, tmp_path):
+    def test_malformed_json_raises(self, tmp_path):
         f = tmp_path / "bad.json"
         f.write_text("oops")
-        assert TrivyScanner().parse_results(f) == []
+        with pytest.raises(ValueError):
+            TrivyScanner().parse_results(f)
 
 
 class TestTrivyScanNoSbom:

@@ -1536,6 +1536,15 @@ class ArgusEngine:
                         result_files[0].name,
                     )
 
+            if result_files:
+                from argus.core.scanner_template import exit_code_failure
+                failure = exit_code_failure(scanner, proc.returncode, proc.stderr)
+                if failure:
+                    logger.warning(failure["execution_failure_reason"])
+                    metadata_extra.pop("parse_failed", None)
+                    metadata_extra.pop("parse_failure_reason", None)
+                    metadata_extra.update(failure)
+
             return ScanResult(
                 scanner=scanner.name,
                 findings=findings,

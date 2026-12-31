@@ -40,6 +40,19 @@ _OS_ARTIFACT_TYPES = _OS_PURL_TYPES
 _TRIVY_SEVERITY = {0: "unknown", 1: "low", 2: "medium", 3: "high", 4: "critical"}
 
 
+def load_report(path: Path) -> dict:
+    """Read a ``--format json`` report.
+
+    Raises:
+        OSError: the file cannot be read.
+        ValueError: it is not a JSON object, for example cut off or empty.
+    """
+    data = json.loads(Path(path).read_text(encoding="utf-8", errors="replace"))
+    if not isinstance(data, dict):
+        raise ValueError("report is not a JSON object")
+    return data
+
+
 def parse_trivy_vuln(
     vuln: dict,
     *,
