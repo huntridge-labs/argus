@@ -10,7 +10,9 @@
 # Customize:
 #   - Adjust severity_threshold in argus.yml or via --severity-threshold flag
 #   - Add/remove scanners in argus.yml
-#   - Set fail_on_severity to control when the job fails
+#
+# The job fails when a finding is at or above the threshold (exit code 1)
+# or, with no such finding, when a scanner could not run (exit code 2).
 
 name: Argus Security Scan
 
@@ -38,21 +40,28 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install dependencies
-        run: pip install pyyaml==6.0.5  # Will become: pip install argus-security
+      - name: Install Argus
+        run: pip install argus-security==1.17.2
 
       - name: Run Argus scan
         id: scan
         run: |
-          python -m argus scan \
+          SCAN_EXIT=0
+          argus scan \
             --format sarif --format json --format markdown \
             --output-dir ./argus-results \
             --output-vars ./argus-results/counts.env \
             --no-timestamp \
-            || true
+            --fail-on-scanner-error \
+            || SCAN_EXIT=$?
 
-          # Forward scan counts as job outputs
-          [ -f argus-results/counts.env ] && cat argus-results/counts.env >> "$GITHUB_OUTPUT"
+          # Forward scan counts as step outputs
+          if [ -f argus-results/counts.env ]; then
+            cat argus-results/counts.env >> "$GITHUB_OUTPUT"
+          fi
+
+          # The upload and comment steps below still run when this fails
+          exit "$SCAN_EXIT"
 
       - name: Upload SARIF to Code Security
         if: always() && hashFiles('argus-results/argus-results.sarif') != ''
@@ -121,12 +130,3 @@ jobs:
                 body,
               });
             }
-
-      # Fail the job based on severity threshold
-      - name: Check scan results
-        if: always()
-        run: |
-          if [ "${{ steps.scan.outputs.passed }}" = "false" ]; then
-            echo "::error::Security findings exceed severity threshold"
-            exit 1
-          fi

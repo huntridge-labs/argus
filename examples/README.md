@@ -33,7 +33,7 @@ Choose the approach that best fits your needs:
 
 ### 1. Argus CLI / Python SDK (Recommended)
 
-The argus Python SDK (`python -m argus scan`) is the primary way to run security scans. It works locally and in CI, driven by a single `argus.yml` configuration file.
+`argus scan` is the primary way to run security scans. It works locally and in CI, driven by a single `argus.yml` configuration file. Scanners run in containers, or from tools you already have installed. Docker covers all of them; a few linters don't use Podman or nerdctl yet.
 
 **Best for:**
 - Local development security scanning
@@ -55,23 +55,11 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: Install Argus SDK
-        run: |
-          pip install pyyaml
-          echo "PYTHONPATH=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-
-      - name: Install scanner tools
-        run: |
-          pip install 'bandit[toml,sarif]>=1.7.5'
-          # Install other scanner binaries as needed...
+      - name: Install Argus
+        run: pip install argus-security==1.17.2
 
       - name: Run Argus scan
-        run: |
-          python -m argus scan \
-            --config argus.yml \
-            --format terminal \
-            --format sarif \
-            --verbose
+        run: argus scan --fail-on-scanner-error
 ```
 
 **Example `argus.yml`:**
@@ -100,13 +88,13 @@ execution:
 **Local usage:**
 ```bash
 # List available scanners
-python -m argus scan --list
+argus scan --list
 
 # Run a single scanner
-python -m argus scan bandit --path . --format terminal
+argus scan bandit
 
 # Run all configured scanners
-python -m argus scan --config argus.yml --format terminal --format sarif
+argus scan
 ```
 
 See [`.github/workflows/security-scan.yml`](../.github/workflows/security-scan.yml) for the real dogfood workflow that argus uses to scan itself.
@@ -156,14 +144,14 @@ Every CI platform follows the same four-step pattern. Argus produces platform-ag
 argus scan
   │
   ├── argus-summary.md      ─→  Post as PR/MR comment (platform API)
-  ├── argus-results.sarif    ─→  Upload to security dashboard (Code Security, GitLab SAST, etc.)
+  ├── argus-results.sarif    ─→  Upload to security dashboard (GitHub Code Security, etc.)
   ├── argus-results.json     ─→  Archive as build artifact
   └── counts.env             ─→  key=value pairs → CI output variables
 ```
 
 1. **`--format markdown`** produces `argus-summary.md` -- a human-readable summary of all findings.
 2. **Your CI posts that file as a PR/MR comment** using the platform's native API (GitHub Script, GitLab Notes API, Azure DevOps Threads API, etc.).
-3. **`--format sarif`** produces `argus-results.sarif` -- upload it to the platform's security dashboard (GitHub Code Security, GitLab SAST, Jenkins Warnings NG).
+3. **`--format sarif`** produces `argus-results.sarif` -- upload it to the platform's security dashboard (GitHub Code Security, Jenkins Warnings NG, GitLab 19.2+ Ultimate).
 4. **`--output-vars`** produces a `counts.env` file with `key=value` lines (`critical_count=0`, `high_count=2`, etc.) that you source into CI output variables for downstream decisions.
 
 ### Quick Start by Platform
@@ -171,13 +159,16 @@ argus scan
 The core scan command is identical everywhere:
 
 ```bash
-pip install pyyaml  # Will become: pip install argus-security
-python -m argus scan \
+pip install argus-security==1.17.2
+argus scan \
   --format sarif --format markdown \
   --output-dir ./argus-results \
   --output-vars ./argus-results/counts.env \
-  --no-timestamp
+  --no-timestamp \
+  --fail-on-scanner-error
 ```
+
+Let its exit code decide the job: `0` is clean, `1` means findings at or above your threshold, `2` means nothing hit the threshold but a scanner could not run. Don't add `|| true`, or a scan that never ran looks like a pass.
 
 What changes per platform is how you **post the comment** and **upload SARIF**.
 
@@ -195,11 +186,11 @@ See [`workflows/sdk-github-actions.yml`](workflows/sdk-github-actions.yml) for t
 
 ```yaml
 # Post argus-summary.md as MR note → curl to GitLab Notes API
-# Upload SARIF → artifacts.reports.sast (GitLab ingests natively)
+# Show findings in the MR → artifacts.reports.codequality (--format gitlab)
 # Full example: examples/ci-platforms/gitlab-ci.yml
 ```
 
-See [`ci-platforms/gitlab-ci.yml`](ci-platforms/gitlab-ci.yml). GitLab's `artifacts.reports.sast` key automatically ingests SARIF into the Security Dashboard -- no extra upload step needed.
+See [`ci-platforms/gitlab-ci.yml`](ci-platforms/gitlab-ci.yml). It writes GitLab's own Code Quality report with `--format gitlab`, so findings show up in the merge request.
 
 #### Jenkins
 
@@ -239,7 +230,7 @@ All files land in the directory specified by `--output-dir`. The `--no-timestamp
 | Example File | Description | Approach |
 |--------------|-------------|----------|
 | [`sdk-github-actions.yml`](workflows/sdk-github-actions.yml) | SDK scan with PR comment and SARIF upload | SDK + GitHub Actions |
-| [`gitlab-ci.yml`](ci-platforms/gitlab-ci.yml) | SDK scan with MR comment and GitLab SAST | SDK + GitLab CI |
+| [`gitlab-ci.yml`](ci-platforms/gitlab-ci.yml) | SDK scan with MR comment and Code Quality report | SDK + GitLab CI |
 | [`Jenkinsfile`](ci-platforms/Jenkinsfile) | SDK scan with Warnings NG and artifacts | SDK + Jenkins |
 | [`azure-devops.yml`](ci-platforms/azure-devops.yml) | SDK scan with PR thread and pipeline vars | SDK + Azure DevOps |
 | [`composite-actions-example.yml`](workflows/composite-actions-example.yml) | Full security scanning with composite actions | Composite Actions |
@@ -330,13 +321,11 @@ Run everything:
 
 ## Testing Examples
 
-All examples in this directory are functionally tested to ensure they work correctly:
+CI checks these examples on every PR that changes them:
 
-### Automated Testing
-
-- **Syntax Validation**: All `.yml` files are validated for YAML syntax
-- **Action Path Verification**: All action references are checked to ensure they exist
-- **Functional Tests**: Example patterns are tested against real test fixtures
+- **Syntax**: workflow and config examples parse
+- **Actions**: every action and input they use exists
+- **SDK pipelines**: the GitHub, GitLab, Azure and Jenkins examples install Argus, use real flags, and pass its exit code on (`tests/unit/test_ci_examples.py`)
 
 ### CI/CD Integration
 

@@ -8,6 +8,10 @@
 //   - Docker available on the agent
 //   - Pipeline Utility Steps plugin (for readFile)
 //
+// The build turns unstable when a finding is at or above the threshold (exit
+// code 1). With no such finding, it fails when a scanner could not run (exit
+// code 2).
+//
 // Add this as a Jenkinsfile or include in your existing pipeline.
 
 pipeline {
@@ -21,23 +25,24 @@ pipeline {
         stage('Setup') {
             steps {
                 checkout scm
-                sh 'pip install pyyaml==6.0.5'  // Will become: pip install argus-security
+                sh 'python -m pip install argus-security==1.17.2'
             }
         }
 
         stage('Security Scan') {
             steps {
-                sh """
-                    python -m argus scan \
-                        --format sarif --format json --format markdown \
-                        --output-dir ./${ARGUS_RESULTS} \
-                        --output-vars ./${ARGUS_RESULTS}/counts.env \
-                        --no-timestamp \
-                        || true
-                """
-
-                // Load scan counts as environment variables
                 script {
+                    // Keep the exit code so the Report stage runs first
+                    env.SCAN_EXIT = sh(returnStatus: true, script: """
+                        python -m argus scan \
+                            --format sarif --format json --format markdown \
+                            --output-dir ./${ARGUS_RESULTS} \
+                            --output-vars ./${ARGUS_RESULTS}/counts.env \
+                            --no-timestamp \
+                            --fail-on-scanner-error
+                    """).toString()
+
+                    // Load scan counts as environment variables
                     if (fileExists("${ARGUS_RESULTS}/counts.env")) {
                         def counts = readFile("${ARGUS_RESULTS}/counts.env")
                         counts.split('\n').each { line ->
@@ -66,6 +71,18 @@ pipeline {
             }
         }
 
+        stage('Check result') {
+            steps {
+                script {
+                    if (env.SCAN_EXIT == '1') {
+                        unstable('Security findings exceed severity threshold')
+                    } else if (env.SCAN_EXIT != '0') {
+                        error("Argus could not finish the scan (exit code ${env.SCAN_EXIT})")
+                    }
+                }
+            }
+        }
+
         // Optional: post PR comment (requires GitHub/Bitbucket plugin)
         // stage('PR Comment') {
         //     when { changeRequest() }
@@ -79,16 +96,5 @@ pipeline {
         //         }
         //     }
         // }
-    }
-
-    post {
-        always {
-            // Fail build if findings exceed threshold
-            script {
-                if (env.passed == 'false') {
-                    unstable('Security findings exceed severity threshold')
-                }
-            }
-        }
     }
 }

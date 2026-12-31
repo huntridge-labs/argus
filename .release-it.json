@@ -216,6 +216,17 @@
         },
         {
           "files": [
+            "examples/**/*.{yml,yaml,md}",
+            "examples/ci-platforms/Jenkinsfile"
+          ],
+          "search": {
+            "pattern": "(argus-security==)\\d+\\.\\d+\\.\\d+(?:-[\\w.-]+)?",
+            "flags": "g"
+          },
+          "replace": "${1}{{version}}"
+        },
+        {
+          "files": [
             "argus/containers.py"
           ],
           "search": {

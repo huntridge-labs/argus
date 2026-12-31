@@ -51,6 +51,8 @@ VERSION_REF_PATTERNS = [
 IMAGE_REF_PATTERN = re.compile(
     r'ghcr\.io/huntridge-labs/argus/[\w-]+:\d+\.\d+\.\d+(?:-[\w.-]+)?'
 )
+# pip install argus-security==<version> in examples and docs. Same file types.
+SDK_PIN_PATTERN = re.compile(r'argus-security==\d+\.\d+\.\d+(?:-[\w.-]+)?')
 IMAGE_REF_SUFFIXES = {'.md', '.yml', '.yaml'}
 # Decision records quote the version that was current when they were written.
 IMAGE_REF_HISTORICAL = ('.ai/decisions.yaml', '.ai/decisions/')
@@ -195,7 +197,7 @@ def find_version_refs(repo_root: Path) -> list:
         patterns = list(VERSION_REF_PATTERNS)
         if (path.suffix.lower() in IMAGE_REF_SUFFIXES
                 and not rel_path.startswith(IMAGE_REF_HISTORICAL)):
-            patterns.append(IMAGE_REF_PATTERN)
+            patterns += [IMAGE_REF_PATTERN, SDK_PIN_PATTERN]
 
         for line_num, line in enumerate(content.splitlines(), 1):
             if IGNORE_MARKER in line:

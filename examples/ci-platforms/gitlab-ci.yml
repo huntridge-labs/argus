@@ -5,8 +5,11 @@
 #
 # Prerequisites:
 #   - argus.yml in the repository root (run: argus init)
-#   - Docker available (GitLab runners have Docker by default)
-#   - Python 3.11+ available on the runner
+#   - A runner that allows privileged Docker-in-Docker (GitLab.com runners do)
+#   - GITLAB_TOKEN CI/CD variable with api scope, for the MR comment
+#
+# The job fails when a finding is at or above the threshold (exit code 1)
+# or, with no such finding, when a scanner could not run (exit code 2).
 #
 # Add this file as .gitlab-ci.yml or include it in your pipeline.
 
@@ -17,31 +20,35 @@ argus-scan:
   stage: security
   image: python:3.12-slim
   services:
-    - docker:dind
+    - docker:29-dind
   variables:
     DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    # The Docker service only shares the builds folder with this job, so
+    # scanner output has to be written there.
+    TMPDIR: $CI_BUILDS_DIR/argus-tmp
 
   before_script:
-    - pip install pyyaml==6.0.5  # Will become: pip install argus-security
+    - mkdir -p "$TMPDIR"
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends docker-cli git jq curl
+    - pip install argus-security==1.17.2
 
   script:
-    - python -m argus scan
-        --format sarif --format json --format markdown
+    - argus scan
+        --format sarif --format json --format markdown --format gitlab
         --output-dir ./argus-results
         --output-vars ./argus-results/counts.env
         --no-timestamp
-        || true
-
-    # Source counts for downstream use
-    - source argus-results/counts.env 2>/dev/null || true
-    - echo "Findings — Critical:${critical_count:-0} High:${high_count:-0} Medium:${medium_count:-0} Low:${low_count:-0}"
+        --fail-on-scanner-error
 
   artifacts:
     paths:
       - argus-results/
     reports:
-      # GitLab natively ingests SARIF for Security Dashboard
-      sast: argus-results/argus-results.sarif
+      # Shows findings in the merge request
+      codequality: argus-results/gl-code-quality-report.json
+      # GitLab 19.2+ Ultimate can also load SARIF into the security dashboard
+      # sarif: argus-results/argus-results.sarif
     expire_in: 30 days
     when: always
 
@@ -49,8 +56,7 @@ argus-scan:
   after_script:
     - |
       if [ -n "$CI_MERGE_REQUEST_IID" ] && [ -f "argus-results/argus-summary.md" ]; then
-        SUMMARY=$(cat argus-results/argus-summary.md)
-        BODY=$(jq -n --arg body "## 🔒 Argus Security Scan Results\n\n${SUMMARY}" '{body: $body}')
+        BODY=$(jq -n --rawfile summary argus-results/argus-summary.md '{body: $summary}')
         curl --silent --fail \
           --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
           --header "Content-Type: application/json" \
