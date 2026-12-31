@@ -1,10 +1,77 @@
 """Python linter wrapping flake8."""
 
+import configparser
+import logging
+import os
 import shutil
 import subprocess
+from pathlib import Path
 
 from argus.core.models import Finding, ScanResult, Severity
 from argus.core.scanner_template import workspace_file
+
+logger = logging.getLogger("argus.scanner")
+
+MAX_SETTINGS_BYTES = 1_000_000
+SETTINGS_IGNORED = (
+    "Ignored the flake8 settings in {file}: they load code, or could not be read. "
+    "flake8 ran with its defaults."
+)
+
+
+def _read_settings(file: str) -> configparser.RawConfigParser | None:
+    """The parsed file, or None when it can't be read the way flake8 reads it.
+
+    A device, a pipe or a huge file counts as unreadable: reading it could hang.
+    """
+    settings = configparser.RawConfigParser()
+    try:
+        if not os.path.isfile(file) or os.path.getsize(file) > MAX_SETTINGS_BYTES:
+            return None
+        settings.read_string(Path(file).read_text(encoding="UTF-8"))
+    except (OSError, UnicodeDecodeError, configparser.Error):
+        return None
+    return settings
+
+
+def _find_settings() -> str | None:
+    """The settings file flake8 would pick, looking where and how flake8 does.
+
+    From the current folder up, stopping before the home folder. Unlike
+    flake8, a file that can't be read ends the search and is returned, so
+    that the caller turns settings off.
+    """
+    home = os.path.expanduser("~")
+    folder = os.path.abspath(".")
+    while True:
+        for name in ("setup.cfg", "tox.ini", ".flake8"):
+            file = os.path.join(folder, name)
+            if not os.path.lexists(file):
+                continue
+            settings = _read_settings(file)
+            if settings is None or "flake8" in settings or "flake8:local-plugins" in settings:
+                return file
+        parent = os.path.dirname(folder)
+        if parent == folder or (os.path.exists(home) and os.path.samefile(parent, home)):
+            return None
+        folder = parent
+
+
+def _settings_args(config_file: str | None) -> tuple[list[str], str | None]:
+    """flake8 arguments that pin its settings, and the file that was ignored.
+
+    flake8 never gets to look for a file itself: it is told to use the one
+    checked here, or none at all.
+    """
+    file = config_file or _find_settings()
+    if file is None:
+        return ["--isolated"], None
+    if config_file and not os.path.lexists(file):
+        return [f"--config={file}"], None  # flake8 reports the missing file
+    settings = _read_settings(file)
+    if settings is None or any("local-plugins" in section for section in settings.sections()):
+        return ["--isolated"], file
+    return [f"--config={file}"], None
 
 
 class PythonLinter:
@@ -18,7 +85,7 @@ class PythonLinter:
     def scan(self, path: str, config: dict | None = None) -> ScanResult:
         """Run flake8 against the given path and return results."""
         config = config or {}
-        cmd = self._build_command(path, config)
+        cmd, ignored = self._command(path, config)
 
         try:
             result = subprocess.run(cmd, capture_output=True, text=True)
@@ -33,6 +100,9 @@ class PythonLinter:
 
         findings = self._parse_output(result.stdout)
         metadata: dict = {"returncode": result.returncode}
+        if ignored:
+            metadata["info"] = SETTINGS_IGNORED.format(file=ignored)
+            logger.warning(metadata["info"])
         # flake8 exits 1 when it finds problems, so only a non-zero exit with
         # nothing parseable on stdout means the tool itself failed.
         if result.returncode != 0 and not findings:
@@ -70,6 +140,14 @@ class PythonLinter:
 
     def _build_command(self, path: str, config: dict) -> list[str]:
         """Build the flake8 CLI command."""
+        return self._command(path, config)[0]
+
+    def _command(self, path: str, config: dict) -> tuple[list[str], str | None]:
+        """The flake8 command, and the settings file it was told to ignore."""
+        # The path can come from the repo's argus.yml. It must stay a path, and
+        # not turn into a flake8 option.
+        if path.startswith("-"):
+            path = os.path.join(os.curdir, path)
         cmd = ["flake8", path, "--format=default"]
 
         max_line_length = config.get("max_line_length")
@@ -85,9 +163,10 @@ class PythonLinter:
         if config_file:
             # Engine passes it scan-root-relative; flake8 resolves relative
             # paths against the cwd, so join it to the scan root.
-            cmd.append(f"--config={workspace_file(path, config_file)}")
+            config_file = workspace_file(path, config_file)
+        settings, ignored = _settings_args(config_file)
 
-        return cmd
+        return cmd + settings, ignored
 
     def _parse_output(self, output: str) -> list[Finding]:
         """Parse flake8 default output into findings.
