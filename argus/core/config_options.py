@@ -147,7 +147,8 @@ BASE_OPTIONS: tuple[ConfigOption, ...] = (
         "exclude",
         "Exclude paths",
         "path_globs",
-        "Comma-separated paths/globs to skip.",
+        "Comma-separated paths/globs to skip. A name like `build` matches a whole "
+        "file or folder name at any depth; `src/vendor` matches whole folders in a row.",
         ignore=True,
         example="tests,docs,*.min.js",
     ),

@@ -32,6 +32,34 @@ _HARDCODED_SECRET_TESTS = frozenset({
 _QUOTED_LITERAL_RE = re.compile(r":\s*['\"][^'\"]*['\"]")
 
 
+def _glob_escape(text: str) -> str:
+    return re.sub(r"([*?\[])", r"[\1]", text)
+
+
+def _exclude_globs(exclude: str | None, workspace: str) -> str:
+    """Turn the engine's exclude list into globs for ``bandit --exclude``.
+
+    Bandit drops a file when its full path matches a glob OR contains the
+    option text as a substring, so a bare ``build`` would also hide
+    ``builder.py`` and any checkout under a folder named ``build``. Every
+    entry here is a glob rooted at the workspace: it only matches whole
+    path components. The last character of a bare path sits in a ``[c]``
+    class so the substring test can't match it. Patterns with wildcards are
+    left to the post-scan filter.
+    """
+    from argus.core.exclusions import literal_patterns
+
+    base = _glob_escape(workspace.rstrip("/"))
+    globs = []
+    for anchored, dir_only, segs in literal_patterns((exclude or "").split(",")):
+        rel = "/".join(_glob_escape(s) for s in segs)
+        for prefix in (f"{base}/",) if anchored else (f"{base}/", f"{base}/*/"):
+            globs.append(f"{prefix}{rel}/*")
+            if not dir_only:
+                globs.append(f"{prefix}{rel[:-1]}[{rel[-1]}]")
+    return ",".join(globs)
+
+
 class BanditScanner:
     """Wraps Bandit to scan Python code for security issues."""
 
@@ -65,7 +93,7 @@ class BanditScanner:
         config_file = config.get("config_file")
         if config_file:
             args.extend(["-c", workspace_file(paths.workspace, config_file)])
-        exclude = config.get("exclude")
+        exclude = _exclude_globs(config.get("exclude"), paths.workspace)
         if exclude:
             args.extend(["--exclude", exclude])
         # config-reference.md documents `check` / `skip_check` for

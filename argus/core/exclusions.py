@@ -11,8 +11,10 @@ package-lock.json findings, and ``tests/`` must not hide bandit's.
 """
 
 import logging
+import re
 from collections.abc import Callable
-from fnmatch import fnmatch
+from fnmatch import fnmatchcase
+from functools import lru_cache
 from pathlib import Path
 
 logger = logging.getLogger("argus")
@@ -140,60 +142,136 @@ def log_exclusion_set(patterns: list[str]) -> None:
     logger.debug("Full exclusion set: %s", patterns)
 
 
-def is_excluded(path: str, patterns: list[str]) -> bool:
-    """Check if a file path matches any exclusion pattern.
+# ``path:12`` / ``path:12:5`` / ``path:12-15`` line suffix on a finding location.
+_LINE_SUFFIX = re.compile(r"(?::\d+(?:-\d+)?){1,2}$")
+_WINDOWS_ABS = re.compile(r"^[A-Za-z]:/")
+# Where scanner containers mount the scan root.
+_CONTAINER_ROOT = "/workspace/"
 
-    Each pattern is matched four ways so typical user inputs all work:
-      - Substring match (``node_modules`` excludes any path containing it).
-      - ``fnmatch`` per path component (``*.test.py`` excludes leaves).
-      - ``**``-aware glob against the full path (``**/tests/**``).
-      - ``**``-aware glob against the path's POSIX form (covers Windows).
+
+@lru_cache(maxsize=2048)
+def parse_pattern(pattern: str) -> tuple[bool, bool, bool, tuple[str, ...]]:
+    """Split a pattern into ``(negated, anchored, dir_only, segments)``."""
+    body = pattern.strip()
+    negated = body.startswith("!")
+    if negated:
+        body = body[1:]
+    anchored = body.startswith(("/", "./"))
+    dir_only = body.endswith("/")
+    segments = tuple(s for s in body.split("/") if s and s != ".")
+    return negated, anchored, dir_only, segments
+
+
+def _under_root(loc: str, root: str) -> str:
+    """Make an absolute ``loc`` relative to ``root``; others pass through."""
+    if not (loc.startswith("/") or _WINDOWS_ABS.match(loc)):
+        return loc
+    candidates = {root.replace("\\", "/")}
+    try:
+        candidates.add(Path(root).absolute().as_posix())
+        candidates.add(Path(root).resolve().as_posix())
+    except (OSError, RuntimeError):
+        pass
+    for cand in candidates:
+        base = cand.rstrip("/")
+        if not base:
+            return loc.lstrip("/")
+        # A Windows drive letter is the one part of a path that ignores case.
+        head = loc[: len(base)]
+        same = head.lower() == base.lower() if _WINDOWS_ABS.match(base + "/") else head == base
+        if same and loc[len(base):len(base) + 1] in ("", "/"):
+            return loc[len(base):].lstrip("/")
+    if loc.startswith(_CONTAINER_ROOT):
+        return loc[len(_CONTAINER_ROOT):]
+    return loc
+
+
+def location_segments(location: str, root: str | None = None) -> list[str] | None:
+    """Path components of a finding location, relative to the scan root.
+
+    Drops a ``:line[:col]`` suffix. A path outside ``root`` keeps its full
+    path. Returns None for URLs, which are not paths and are never excluded.
     """
-    posix_path = path.replace("\\", "/")
-    parts = Path(path).parts
-    for pattern in patterns:
-        if pattern in path:
-            return True
-        if _doublestar_match(pattern, path) or _doublestar_match(pattern, posix_path):
-            return True
-        for part in parts:
-            if fnmatch(part, pattern):
+    loc = _LINE_SUFFIX.sub("", location.replace("\\", "/"))
+    if "://" in loc:
+        return None
+    if root is not None:
+        loc = _under_root(loc, root)
+    return [s for s in loc.split("/") if s not in ("", ".")]
+
+
+def _spec_matches(spec: tuple, segs: list[str]) -> bool:
+    _, anchored, dir_only, pat = spec
+    if not pat:
+        return False
+    n = len(segs)
+    for i in range(1 if anchored else n):
+        # A directory match excludes everything below it, so every prefix
+        # of the remaining segments is a candidate. ``dir_only`` needs a
+        # directory, so the last segment (the file) can't be the match.
+        for j in range(i + 1, n if dir_only else n + 1):
+            if _seg_match_anchored(list(pat), segs[i:j]):
                 return True
     return False
 
 
-def _doublestar_match(pattern: str, path: str) -> bool:
-    """Segment-aware glob match supporting ``**`` = "any number of segments".
+def matching_pattern(
+    location: str, patterns: list[str], root: str | None = None,
+) -> str | None:
+    """The pattern that excludes ``location``, or None when it is kept.
 
-    Splits both inputs on ``/`` and matches segment-by-segment so
-    ``**/tests/**`` matches ``src/foo/tests/bar.py`` but NOT
-    ``src/contests/run.py`` — a regex-based approach leaks across
-    segment boundaries on the latter and produces a false positive.
-    The callers need the segment-boundary semantics to match user
-    intent (and how gitignore / semgrep / rg all interpret ``**``).
+    Patterns match whole path components, never part of one:
+      - no slash (``build``, ``*.test.py``): any one component, at any depth.
+      - with a slash (``src/vendor``, ``**/tests/**``): consecutive
+        components, at any depth. ``**`` spans any number of components.
+      - leading ``/``: anchored to the scan root. Trailing ``/``: directories
+        only. A matched directory excludes everything below it.
+      - leading ``!``: re-includes; the last matching pattern wins.
+    Matching is case-sensitive on every OS and uses the path relative to
+    ``root``. When unsure, the finding is kept.
     """
-    path_segs = [s for s in path.replace("\\", "/").split("/") if s]
-    pat_segs = [s for s in pattern.split("/") if s]
-    if not pat_segs:
-        return False
+    segs = location_segments(location, root)
+    if not segs:
+        return None
+    hit = None
+    for pattern in patterns:
+        spec = parse_pattern(pattern)
+        if _spec_matches(spec, segs):
+            if spec[0]:
+                hit = None
+            elif hit is None:
+                hit = pattern
+    return hit
 
-    # Leading ``**`` is the explicit "anywhere" marker; otherwise try every
-    # starting offset so patterns like ``tests/*.py`` still match a nested
-    # ``src/tests/foo.py`` (matches historical substring-friendly behavior
-    # users rely on for ignore-file entries).
-    if pat_segs[0] == "**":
-        return _seg_match_anchored(pat_segs, path_segs)
-    for start in range(len(path_segs) + 1):
-        if _seg_match_anchored(pat_segs, path_segs[start:]):
-            return True
-    return False
+
+def is_excluded(path: str, patterns: list[str], root: str | None = None) -> bool:
+    """Check if a file path or finding location matches an exclusion pattern.
+
+    See ``matching_pattern`` for the rules. Pass ``root`` (the scan root) so
+    an absolute path is matched relative to it.
+    """
+    return matching_pattern(path, patterns, root) is not None
+
+
+def literal_patterns(patterns: list[str]) -> list[tuple[bool, bool, tuple[str, ...]]]:
+    """``(anchored, dir_only, segments)`` for each pattern with no wildcard.
+
+    For tools whose own exclude flag can't be trusted with globs. Anything
+    left out here is still dropped by the post-scan filter.
+    """
+    out = []
+    for pattern in patterns:
+        negated, anchored, dir_only, segs = parse_pattern(pattern)
+        if negated or not segs or any(c in "*?[" for c in "".join(segs)):
+            continue
+        out.append((anchored, dir_only, segs))
+    return out
 
 
 def _seg_match_anchored(pat: list[str], path: list[str]) -> bool:
-    """Anchored segment match — first ``pat`` segment must match first ``path``.
+    """Anchored segment match: ``pat`` must match all of ``path``.
 
-    Recurses over the segment lists, with ``**`` consuming zero or more
-    path segments greedily with backtrack.
+    ``**`` consumes zero or more path segments, with backtracking.
     """
     if not pat:
         return not path
@@ -208,15 +286,22 @@ def _seg_match_anchored(pat: list[str], path: list[str]) -> bool:
         return False
     if not path:
         return False
-    if fnmatch(path[0], head):
+    if fnmatchcase(path[0], head):
         return _seg_match_anchored(pat[1:], path[1:])
     return False
 
 
-def filter_findings(findings: list, patterns: list[str]) -> tuple[list, int]:
+def filter_findings(
+    findings: list,
+    patterns: list[str],
+    root: str | None = None,
+    by_pattern: dict[str, int] | None = None,
+) -> tuple[list, int]:
     """Filter findings whose location matches exclusion patterns.
 
-    Returns (filtered_findings, excluded_count).
+    ``root`` is the scan root. When ``by_pattern`` is given it is filled
+    with how many findings each pattern dropped. Returns
+    (filtered_findings, excluded_count).
     """
     if not patterns:
         return findings, 0
@@ -225,10 +310,13 @@ def filter_findings(findings: list, patterns: list[str]) -> tuple[list, int]:
     excluded = 0
     for finding in findings:
         location = getattr(finding, "location", "") or ""
-        if location and is_excluded(location, patterns):
-            excluded += 1
-        else:
+        hit = matching_pattern(location, patterns, root) if location else None
+        if hit is None:
             kept.append(finding)
+            continue
+        excluded += 1
+        if by_pattern is not None:
+            by_pattern[hit] = by_pattern.get(hit, 0) + 1
 
     return kept, excluded
 
@@ -259,9 +347,9 @@ def filter_skipped_rules(
 def _parse_ignore_file(path: Path) -> list[str]:
     """Parse a .gitignore-style file into exclusion patterns.
 
-    Skips comments and empty lines. Strips trailing slashes.
-    Does not handle negation (!) patterns — those are rare and
-    complex to implement correctly.
+    Skips comments and empty lines and strips trailing slashes. Keeps ``!``
+    negations so a later re-include wins over an earlier pattern (see
+    ``matching_pattern``).
     """
     patterns = []
     try:
@@ -269,12 +357,8 @@ def _parse_ignore_file(path: Path) -> list[str]:
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            if line.startswith("!"):
-                # Negation patterns not supported — skip
-                continue
-            # Strip trailing slash (directory indicator)
             line = line.rstrip("/")
-            if line:
+            if line.lstrip("!"):
                 patterns.append(line)
     except (OSError, UnicodeDecodeError):
         logger.debug("Failed to read ignore file: %s", path)

@@ -49,7 +49,14 @@ DOCS: dict[str, str] = {
         "The tool's own config file, relative to the repo root. Passed with the tool's config flag, so it "
         "works in Docker too. When unset, Argus looks for the tool's usual file at the scan root (see below)."
     ),
-    "scanners.exclude": "Comma-separated paths or patterns to exclude.",
+    "scanners.exclude": (
+        "Comma-separated patterns for paths to skip. A pattern with no slash (`build`, `*.min.js`) matches a "
+        "whole file or folder name at any depth, so `build` skips `build/` and `src/build/` but not "
+        "`builder.py`; write `*build*` to match part of a name. A pattern with a slash (`src/vendor`, "
+        "`**/tests/**`) matches whole folders in a row at any depth, and a leading `/` anchors it to the "
+        "repository root. Everything under a matched folder is skipped, and `!pattern` brings a path back. "
+        "Counts of what was skipped, by pattern, are in `metadata.excluded` of `argus-results.json`."
+    ),
     "scanners.skip_check": (
         "Rule IDs to drop. Passed to the tool when it has a skip flag (`checkov --skip-check`, "
         "`bandit --skip`); filtered after the scan otherwise. `trivy-iac` accepts both `AWS-0017` and "

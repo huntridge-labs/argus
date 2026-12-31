@@ -92,7 +92,9 @@ class TestBanditBuildArgs:
         args = self._args({"skip_check": "B311", "exclude": "tests,docs"})
 
         assert args[args.index("--skip") + 1] == "B311"
-        assert args[args.index("--exclude") + 1] == "tests,docs"
+        globs = args[args.index("--exclude") + 1].split(",")
+        assert "/workspace/tests/*" in globs
+        assert "/workspace/*/docs/*" in globs
 
 
 class TestBanditRedaction:

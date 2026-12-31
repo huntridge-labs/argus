@@ -1,5 +1,6 @@
 """Tests for argus.core.engine — ArgusEngine."""
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -2255,6 +2256,67 @@ class TestNoDefaultExcludes:
         excludes = config.get("exclude", "").split(",")
         assert "node_modules" in excludes
         assert "mydir" in excludes
+
+
+class TestExcludedPathsEndToEnd:
+    """Real findings survive the built-in excludes; excluded ones are named."""
+
+    _KEPT = [
+        ".github/workflows/ci.yml:4",
+        ".gitlab-ci.yml:2",
+        "src/builder.py:10:3",
+        "app/distribution.py:7",
+    ]
+    _DROPPED = [
+        "node_modules/x/index.js:1",
+        ".git/hooks/pre-commit:1",
+        "build/out.js:5",
+        "dist/bundle.js:9",
+    ]
+
+    def _run(self, root, locations, scan_path=None):
+        findings = [
+            Finding(id=str(i), severity=Severity.HIGH, title=f"f{i}", location=loc)
+            for i, loc in enumerate(locations)
+        ]
+        engine = ArgusEngine(ArgusConfig.from_dict({"scanners": {"bandit": {"enabled": True}}}))
+        engine.register_scanner(MockScanner("bandit", findings=findings))
+        summary = engine.run(path=scan_path or str(root))
+        return summary.results[0]
+
+    def test_keeps_lookalike_paths_and_drops_excluded_ones(self, tmp_path):
+        result = self._run(tmp_path, self._KEPT + self._DROPPED)
+        assert [f.location for f in result.findings] == self._KEPT
+        assert result.metadata["excluded"] == {
+            "count": 4,
+            "patterns": {"node_modules": 1, ".git": 1, "build": 1, "dist": 1},
+        }
+
+    def test_nothing_excluded_leaves_no_summary(self, tmp_path):
+        assert "excluded" not in self._run(tmp_path, self._KEPT).metadata
+
+    def test_summary_is_pattern_names_only(self, tmp_path):
+        result = self._run(tmp_path, ["build/secret-token-abc.py:1"])
+        assert "secret-token-abc" not in str(result.metadata["excluded"])
+
+    def test_root_under_a_build_folder_keeps_absolute_locations(self, tmp_path):
+        root = tmp_path / "build" / "repo"
+        root.mkdir(parents=True)
+        result = self._run(root, [f"{root}/app.py:3", f"{root}/build/a.py:1"])
+        assert [f.location for f in result.findings] == [f"{root}/app.py:3"]
+
+    def test_summary_survives_json_output(self, tmp_path):
+        result = self._run(tmp_path, ["dist/a.js"])
+        assert json.loads(json.dumps(result.to_dict()))["metadata"]["excluded"]["count"] == 1
+
+    def test_negated_pattern_sends_no_exclude_to_the_tool(self, tmp_path):
+        (tmp_path / ".gitignore").write_text("generated\n!generated/keep.py\n")
+        engine = ArgusEngine(ArgusConfig.from_dict({"scanners": {"bandit": {"enabled": True}}}))
+        scanner = MockScanner("bandit")
+        engine.register_scanner(scanner)
+        engine.run(path=str(tmp_path))
+        _, config = scanner.scan_called_with
+        assert not config.get("exclude")
 
 
 class TestEngineSbomMode:

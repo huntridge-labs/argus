@@ -8,6 +8,7 @@ pattern-based opengrep coverage Argus relied on for Go before.
 """
 
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -31,14 +32,37 @@ _HARDCODED_SECRET_RULES = frozenset({
 })
 
 
-def _glob_to_regex(pattern: str) -> str:
-    """Translate a shell-glob exclusion pattern to a gosec -exclude-dir
-    regex. gosec compiles each -exclude-dir value with regexp, so a bare
-    glob like ``*.egg-info`` would fail to compile. Escape regex
-    metacharacters, then restore the two glob wildcards argus uses.
+def _segment_regex(segment: str) -> str | None:
+    """One path component as a regex, or None for ``**`` and ``[...]``."""
+    if segment == "**" or "[" in segment:
+        return None
+    return "".join(
+        {"*": "[^/]*", "?": "[^/]"}.get(c) or re.escape(c) for c in segment
+    )
+
+
+def _exclude_dir_regexes(exclude: str, workspace: str) -> list[str]:
+    """Regexes for ``gosec -exclude-dir`` from the engine's exclude list.
+
+    gosec searches each regex anywhere in a directory's absolute path, so a
+    bare ``build`` would also hide a ``builder`` or ``rebuild`` folder and a
+    checkout under a folder named ``build``. These match whole components
+    below the workspace. Patterns gosec can't express are left to the
+    post-scan filter.
     """
-    escaped = re.escape(pattern)
-    return escaped.replace(r"\*", ".*").replace(r"\?", ".")
+    from argus.core.exclusions import parse_pattern
+
+    roots = {os.path.abspath(workspace), os.path.realpath(workspace)}
+    base = "(?:" + "|".join(re.escape(r.rstrip("/")) for r in sorted(roots)) + ")/"
+    out = []
+    for pattern in exclude.split(","):
+        negated, anchored, _dir_only, segs = parse_pattern(pattern)
+        parts = [_segment_regex(s) for s in segs]
+        if negated or not parts or None in parts:
+            continue
+        lead = "" if anchored else "(?:.*/)?"
+        out.append(f"^{base}{lead}{'/'.join(parts)}(?:/|$)")
+    return out
 
 
 class GosecScanner:
@@ -77,17 +101,12 @@ class GosecScanner:
             args.extend(["-conf", workspace_file(paths.workspace, config_file)])
         exclude = config.get("exclude")
         if exclude:
-            # gosec's -exclude takes RULE IDs (G101, G404, …); directory
-            # exclusion is -exclude-dir, which is repeatable and matches
-            # each value as a regex against the path. The engine injects a
-            # comma-joined PATH list into config["exclude"] (same shape it
-            # feeds bandit's path-based --exclude), so route it to
-            # -exclude-dir — one flag per pattern — translating shell
-            # globs (e.g. "*.egg-info") into safe regexes. Passing the
-            # path list to -exclude makes gosec reject the whole run.
-            for pattern in (p.strip() for p in exclude.split(",")):
-                if pattern:
-                    args.extend(["-exclude-dir", _glob_to_regex(pattern)])
+            # gosec's -exclude takes RULE IDs (G101, G404, ...); directory
+            # exclusion is -exclude-dir, repeatable, one regex per value.
+            # The engine's comma-joined PATH list goes there, not to
+            # -exclude, which would make gosec reject the whole run.
+            for regex in _exclude_dir_regexes(exclude, paths.workspace):
+                args.extend(["-exclude-dir", regex])
         # gosec scans Go packages recursively from the target directory.
         args.append(f"{paths.workspace}/...")
         return args

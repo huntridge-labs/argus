@@ -1007,6 +1007,9 @@ def _build_scan_parser(subparsers: argparse._SubParsersAction, parent: argparse.
         default="",
         metavar="PATTERNS",
         help="Comma-separated paths or patterns to exclude from scanning. "
+             "A name like 'build' matches a whole file or folder name at any "
+             "depth (not 'builder.py'); 'src/vendor' matches whole folders in "
+             "a row; a leading '/' anchors to the scan root. "
              "Added on top of .gitignore, .dockerignore, and built-in defaults.",
     )
     scan_parser.add_argument(
