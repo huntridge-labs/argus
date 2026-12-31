@@ -36,7 +36,7 @@ OFFICIAL_IMAGES = {
     # ``:latest`` moves on every upstream push (2026-10-21), which breaks
     # the tag@digest manifest check even when the digest is unchanged.
     "kics": "checkmarx/kics:v2.2.3@sha256:3a4b37f6dc3e76b0169130e670f439f6d58e3a297734ff9ce1ceac5430634120",
-    "osv-scanner": "ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde",
+    "osv-scanner": "ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612",
     # Upstream re-pushes version tags on rebuilds (2.17.0 moved three times),
     # so `manifest inspect` of tag@digest stops verifying even though the
     # pinned digest still pulls. check_container_images flags that on
