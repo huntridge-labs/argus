@@ -143,7 +143,6 @@ class TestContainerExitCode:
                 ])
 
         monkeypatch.setattr(container_pkg, "ContainerEngine", _Engine)
-        monkeypatch.setattr("argus.update_check.start_background_check", lambda *a, **k: None)
         # The audit trail is not under test, and its log handlers can outlive
         # an earlier test's captured streams; stub it as the source-scan tests do.
         monkeypatch.setattr("argus.audit.create_manifest", lambda **kw: MagicMock(execution_backend=None))

@@ -12,6 +12,7 @@ against the 80% minimum.
 """
 
 import importlib.util
+import os
 import sys
 import warnings
 from pathlib import Path
@@ -47,6 +48,9 @@ def _import_script(path: Path) -> bool:
 
 def pytest_configure(config):
     """Import all action scripts before test collection begins."""
+    # Every command checks PyPI for a newer release. Tests must not.
+    os.environ["ARGUS_NO_UPDATE_CHECK"] = "1"
+
     if not ACTIONS_DIR.is_dir():
         return
 

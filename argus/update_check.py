@@ -4,21 +4,22 @@ A security tool that's months out of date is missing CVE-database
 updates, new severity-classification rules, and bug fixes that affect
 scan correctness. This module polls PyPI once per day per machine,
 compares the published version to the installed one, and prints a
-``pip``-style notice at the end of long-running commands when a newer
-release exists.
+``pip``-style notice at the end of every command when a newer release
+exists. ``argus.cli.main`` starts it and prints the result.
 
 Design constraints (in priority order):
 
 1. **Air-gap friendly.** Silently skip on any network error. Air-gapped
    environments and offline CI runners must not see a tool slowdown,
    error message, or visible failure because PyPI is unreachable.
-2. **Privacy-respectful.** One HTTP request per machine per 24 hours,
-   cached in ``~/.cache/argus/update-check.json``. The same data PyPI
+2. **Privacy-respectful.** One successful request per machine per 24
+   hours (a failed one is retried after an hour), cached in ``~/.cache/argus/update-check.json``. The same data PyPI
    already gets from ``pip install argus-security``.
-3. **Zero scan-latency cost.** Runs in a daemon thread alongside the
-   scan; the result is consumed at end-of-command. The scan was
-   already going to take seconds-to-minutes; the update check
-   completes in <500ms typically and runs in parallel.
+3. **Barely noticeable.** Runs in a daemon thread alongside the command;
+   the result is consumed at the end. A scan always outlasts it. A quick
+   command waits up to ``NOTICE_WAIT`` for a request still in flight,
+   because exiting would kill the thread before it could cache the
+   answer and the next quick command would start from nothing again.
 4. **Override-friendly.** Three suppression hooks for different
    audiences:
      * ``ARGUS_NO_UPDATE_CHECK=1`` env var — set once for CI / air-gap
@@ -50,7 +51,9 @@ logger = logging.getLogger("argus.update_check")
 
 DEFAULT_PYPI_URL = "https://pypi.org/pypi/argus-security/json"
 CACHE_TTL = timedelta(hours=24)
-HTTP_TIMEOUT = 2.0  # seconds; keep tight to avoid stalling --quiet runs
+RETRY_AFTER = timedelta(hours=1)  # so an offline machine doesn't wait every time
+HTTP_TIMEOUT = 2.0  # seconds
+NOTICE_WAIT = 1.0  # seconds a finished command waits for a request in flight
 
 
 def _pypi_url() -> str:
@@ -99,33 +102,28 @@ def _read_cache() -> Optional[dict]:
     if not path.is_file():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+        cache = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
         return None
+    return cache if isinstance(cache, dict) else None
 
 
-def _write_cache(latest_version: str) -> None:
+def _write_cache(cache: dict) -> None:
     path = _cache_path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps({
-                "checked_at": datetime.now(timezone.utc).isoformat(),
-                "latest_version": latest_version,
-            }),
-            encoding="utf-8",
-        )
+        path.write_text(json.dumps(cache), encoding="utf-8")
     except OSError:
         # Cache failure is non-fatal — we just won't cache this round.
         logger.debug("update-check cache write failed", exc_info=True)
 
 
-def _cache_is_fresh(cache: dict) -> bool:
+def _is_recent(cache: dict, key: str, window: timedelta) -> bool:
+    """``True`` when the timestamp under *key* is less than *window* old."""
     try:
-        checked_at = datetime.fromisoformat(cache["checked_at"])
+        return datetime.now(timezone.utc) - datetime.fromisoformat(cache[key]) < window
     except (KeyError, ValueError, TypeError):
         return False
-    return datetime.now(timezone.utc) - checked_at < CACHE_TTL
 
 
 def fetch_latest_version() -> Optional[str]:
@@ -151,8 +149,8 @@ def fetch_latest_version() -> Optional[str]:
 def cached_latest_version() -> Optional[str]:
     """Read from cache if fresh; otherwise fetch + write.
 
-    Returns ``None`` only when both the cache miss AND the network
-    fetch fail.
+    When the fetch fails, or one was tried within ``RETRY_AFTER``, this
+    returns the last version we knew about. ``None`` when there is none.
 
     Also invalidates the cache when the locally installed version is
     already newer than the cached ``latest_version`` — the cache was
@@ -160,17 +158,27 @@ def cached_latest_version() -> Optional[str]:
     --upgrade``. Without this, post-upgrade users see a bogus
     "1.1.0 → 1.0.1" downgrade notice forever (issue #174-1.1.a).
     """
-    cache = _read_cache()
-    if cache and _cache_is_fresh(cache):
-        cached_latest = cache.get("latest_version")
-        # Cache is stale via upgrade when installed > cached_latest.
-        # Fall through to a fresh fetch in that case.
-        if cached_latest and not is_newer(cached_latest, __version__):
-            return cached_latest
+    cache = _read_cache() or {}
+    known = cache.get("latest_version")
+    # Cache is stale via upgrade when installed > known. Fall through to
+    # a fresh fetch in that case.
+    if (
+        known
+        and _is_recent(cache, "checked_at", CACHE_TTL)
+        and not is_newer(known, __version__)
+    ):
+        return known
+    if _is_recent(cache, "attempted_at", RETRY_AFTER):
+        return known
 
+    # Record the attempt first: if the command exits while the request
+    # hangs, this thread dies and never gets to record the failure.
+    now = datetime.now(timezone.utc).isoformat()
+    _write_cache({**cache, "attempted_at": now})
     latest = fetch_latest_version()
-    if latest:
-        _write_cache(latest)
+    if not latest:
+        return known
+    _write_cache({"checked_at": now, "attempted_at": now, "latest_version": latest})
     return latest
 
 
@@ -229,7 +237,7 @@ def get_notice_if_outdated() -> Optional[str]:
 
 
 # ────────────────────────────────────────────────────────────────────
-# Async/background helpers — run alongside the scan, consume at end
+# Async/background helpers — run alongside the command, consume at end
 # ────────────────────────────────────────────────────────────────────
 
 
@@ -239,7 +247,7 @@ class BackgroundCheck:
     Usage::
 
         check = start_background_check(args)
-        # ... do scan work ...
+        # ... run the command ...
         if check is not None:
             notice = check.notice()
             if notice:
@@ -262,13 +270,12 @@ class BackgroundCheck:
             logger.debug("update check failed", exc_info=True)
             self._notice = None
 
-    def notice(self, timeout: float = 0.1) -> Optional[str]:
-        """Block briefly for the bg thread to finish; return notice or None.
+    def notice(self, timeout: float = NOTICE_WAIT) -> Optional[str]:
+        """Return the notice, waiting up to *timeout* for the bg thread.
 
-        Default timeout is 100ms — enough for the local-cache-hit path
-        to complete, short enough that an unexpected hang doesn't
-        delay the user. Network-fetch path completes during the scan
-        itself, so by end-of-command the result is already in memory.
+        With a fresh cache the thread is already done and this returns at
+        once. It only waits when a request is still in flight, which is at
+        most once a day online and once an hour offline.
         """
         if self._thread:
             self._thread.join(timeout=timeout)

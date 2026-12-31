@@ -664,7 +664,6 @@ def test_container_scan_command_warns_on_unmatched_rule(in_tmp_cwd, monkeypatch,
             return ContainerScanSummary(results=[ContainerScanResult(name="cli", image_ref="cli:1")])
 
     monkeypatch.setattr(container_pkg, "ContainerEngine", _Engine)
-    monkeypatch.setattr("argus.update_check.start_background_check", lambda *a, **k: None)
     args = argparse.Namespace(
         output_dir=str(in_tmp_cwd / "out"), formats=["json"], keep_raw=None,
         verbose=False, quiet=True, debug=False, no_spinner=True, config=None,

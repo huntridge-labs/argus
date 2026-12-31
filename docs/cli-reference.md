@@ -50,7 +50,7 @@ argus init [-h] [--no-update-check] [--force] [--no-detect]
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background (zero latency cost) and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
+| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
 | `--force` | Overwrite an existing argus.yml file | `false` |
 | `--no-detect` | Skip auto-detection and generate a config with defaults only | `false` |
 
@@ -95,7 +95,7 @@ argus scan [-h] [--no-update-check] [--path PATH] [--config CONFIG]
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background (zero latency cost) and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
+| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
 | `--path`, `-p` | Path to scan for every scanner. Overrides per-scanner path: in argus.yml (default: each scanner's path:, else the current directory) |  |
 | `--config`, `-c` | Path to argus.yml config file |  |
 | `--output-dir`, `-o` | Output directory for results (default: ./argus-results) |  |
@@ -165,7 +165,7 @@ argus classify [-h] [--no-update-check] [--base BASE] [--head HEAD]
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background (zero latency cost) and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
+| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
 | `--base` | Base git ref for comparison (default: main) | `main` |
 | `--head` | Head git ref for comparison (default: HEAD) | `HEAD` |
 | `--config`, `-c` | Path to SCN configuration/profile file |  |
@@ -202,7 +202,7 @@ argus collect [-h] [--no-update-check] [--output-dir OUTPUT_DIR]
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background (zero latency cost) and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
+| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
 | `--output-dir`, `-o` | Output directory for the combined audit package (default: ./argus-audit-package) | `./argus-audit-package` |
 | `--verbose`, `-v` | Enable verbose output | `false` |
 
@@ -224,7 +224,7 @@ argus report [-h] [--no-update-check] [--results-dir RESULTS_DIR]
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background (zero latency cost) and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
+| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
 | `--results-dir`, `-r` | Directory containing scan results JSON (default: ./argus-results) | `./argus-results` |
 | `--output-dir`, `-o` | Output directory for generated reports (default: same as results-dir) |  |
 | `--verbose`, `-v` | Enable verbose output | `false` |
@@ -244,7 +244,7 @@ argus validate [-h] [--no-update-check] [--config CONFIG] [--schema]
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background (zero latency cost) and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
+| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
 | `--config`, `-c` | Path to argus.yml config file (default: auto-detect) |  |
 | `--schema` | Run schema validation only (default behavior; explicit form for scripting). | `false` |
 | `--check-tools` | Also check scanner tool availability (local + Docker) | `false` |
@@ -273,7 +273,7 @@ argus mcp [-h] [--no-update-check]
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background (zero latency cost) and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
+| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
 
 ### `argus completion`
 
@@ -306,7 +306,7 @@ argus completion [-h] [--no-update-check] {bash,zsh}
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background (zero latency cost) and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
+| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
 
 ### `argus cache`
 
@@ -327,7 +327,7 @@ argus cache [-h] [--no-update-check] {info,clean} ...
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background (zero latency cost) and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
+| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
 
 ### `argus sbom`
 
@@ -341,7 +341,7 @@ argus sbom [-h] [--no-update-check] {inspect} ...
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background (zero latency cost) and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
+| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
 
 ### `argus view`
 
@@ -379,7 +379,7 @@ argus view [-h] [--no-update-check] [--path PATH]
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background (zero latency cost) and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
+| `--no-update-check` | Skip the once-per-day check for a newer argus release. The check runs in the background and prints a soft notice at the end of the command when an upgrade is available. Also disabled by setting the ARGUS_NO_UPDATE_CHECK environment variable, which is the right move for CI / air-gapped environments. Override the PyPI URL via ARGUS_UPDATE_CHECK_URL for TestPyPI or private mirrors. | `false` |
 | `--path`, `-p` | Results directory or argus-results.json path. Equivalent to the positional form ``argus view <iface> <path>`` but robust to argparse's ordering quirks — use this when a flag-with-value (e.g. ``--port``) sits between the interface keyword and the path (issue #168-D5). |  |
 | `--interface`, `-i` | Interface to open: terminal \| browser (alternative to positional) (terminal, browser) |  |
 | `--port` | TCP port for the browser interface (default: 8080) | `8080` |
