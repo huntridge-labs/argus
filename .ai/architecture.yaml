@@ -1111,7 +1111,7 @@ docsite:
         mcp: mcp Python SDK (stdio transport)
     config_file: argus.yml
     cli_commands:
-    - argus scan [scanner] --path --config --severity-threshold --format [--interface=terminal|browser]
+    - argus scan [scanner ...] --path --config --severity-threshold --format [--interface=terminal|browser]
     - argus scan container [--config argus.yml | --image REF | --discover [PATH]] [--scanners trivy,grype,exposure,services]
       [--no-keep-raw]
     - argus init [--force] — generate tailored argus.yml from auto-detection

@@ -161,7 +161,7 @@ def _format_subcommand(name: str, parser: argparse.ArgumentParser) -> list[str]:
         lines.append("**Arguments:**")
         lines.append("")
         for a in positionals:
-            name_str = a.dest
+            name_str = a.metavar or a.dest
             help_str = a.help or ""
             if a.choices:
                 help_str += f" (choices: {', '.join(str(c) for c in a.choices)})"

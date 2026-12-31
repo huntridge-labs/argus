@@ -28,7 +28,7 @@ def _base_scan_namespace(**overrides) -> argparse.Namespace:
     """Return a Namespace with all scan-related defaults."""
     defaults = {
         "command": "scan",
-        "scanner": None,
+        "scanner_names": [],
         "path": ".",
         "config": None,
         "output_dir": None,
@@ -249,7 +249,7 @@ class TestCmdScanRouting:
             return 0
 
         monkeypatch.setattr("argus.cli._cmd_container_scan", fake_container_scan)
-        args = _base_scan_namespace(scanner="container", discover=".")
+        args = _base_scan_namespace(scanner_names=["container"], discover=".")
         result = cmd_scan(args)
 
         assert called.get("container") is True
@@ -263,7 +263,7 @@ class TestCmdScanRouting:
             return 0
 
         monkeypatch.setattr("argus.cli._cmd_dast_scan", fake_dast_scan)
-        args = _base_scan_namespace(scanner="zap", target="http://localhost:3000")
+        args = _base_scan_namespace(scanner_names=["zap"], target="http://localhost:3000")
         result = cmd_scan(args)
 
         assert called.get("dast") is True
@@ -277,7 +277,7 @@ class TestCmdScanRouting:
             return 0
 
         monkeypatch.setattr("argus.cli._cmd_source_scan", fake_source_scan)
-        args = _base_scan_namespace(scanner="bandit")
+        args = _base_scan_namespace(scanner_names=["bandit"])
         result = cmd_scan(args)
 
         assert called.get("source") is True
