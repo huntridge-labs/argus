@@ -1,13 +1,14 @@
 """Argus CLI — command-line interface for security scanning."""
 
 import argparse
+import contextlib
 import os
 import re
 import sys
 import threading
 import time
 from pathlib import Path
-from typing import TextIO
+from typing import Callable, TextIO
 
 # Exit codes
 EXIT_SUCCESS = 0
@@ -380,18 +381,15 @@ def _build_common_parent() -> argparse.ArgumentParser:
     Currently just ``--no-update-check``. Per issue #174, users
     invoked ``argus report --no-update-check`` and hit
     ``unrecognized arguments: --no-update-check`` because the flag
-    was previously only on ``scan``. The update-check itself only
-    fires from scan paths today, but the flag should be accepted
-    everywhere so the suppression contract isn't subcommand-specific
-    (and so future subcommands that opt into the check don't need a
-    second round of UX cleanup).
+    was previously only on ``scan``. ``main`` runs the update check
+    for every command, so every command accepts the flag.
     """
     parent = argparse.ArgumentParser(add_help=False)
     parent.add_argument(
         "--no-update-check",
         action="store_true",
         help="Skip the once-per-day check for a newer argus release. The "
-             "check runs in the background (zero latency cost) and prints "
+             "check runs in the background and prints "
              "a soft notice at the end of the command when an upgrade is "
              "available. Also disabled by setting the "
              "ARGUS_NO_UPDATE_CHECK environment variable, which is the "
@@ -2109,13 +2107,6 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
         quiet=getattr(args, "quiet", False),
     )
 
-    # Kick off the update check in a daemon thread now so it runs in
-    # parallel with the scan — by end-of-command it's already done.
-    # Returns ``None`` when suppressed (env var, --no-update-check,
-    # --quiet, or dev install); callers must null-check.
-    from argus.update_check import start_background_check
-    update_check = start_background_check(args)
-
     manifest = create_manifest(
         config_path=args.config,
         scan_targets=_scan_targets(args, config),
@@ -2474,14 +2465,6 @@ def _cmd_source_scan(args: argparse.Namespace) -> int:
     if view_interface:
         _launch_view_after_scan(view_interface, output_dir)
 
-    # Surface the update notice as the very last thing — past PASS/FAIL
-    # status, past viewer launch, so it never hides scan results behind
-    # version chatter. ``None`` when suppressed or when up-to-date.
-    if update_check is not None:
-        notice = update_check.notice()
-        if notice:
-            print(notice, file=sys.stderr)
-
     return exit_code
 
 
@@ -2833,12 +2816,6 @@ def _cmd_container_scan(
     )
     manifest.execution_backend = config.get("backend", "auto")
 
-    # Kick off the update check in a daemon thread now so it runs in
-    # parallel with the (typically multi-minute) container scan. By
-    # end-of-command the result is already cached in memory.
-    from argus.update_check import start_background_check
-    update_check = start_background_check(args)
-
     # Decide whether to persist raw per-scanner outputs alongside the
     # canonical argus-results.json. Default is OFF — scanners write
     # literal matched content (image-layer scan hits) into raw output,
@@ -2966,13 +2943,6 @@ def _cmd_container_scan(
         output_dir=output_dir,
     )
     log.info("Audit manifest written to %s/argus-audit.json", output_dir)
-
-    # Surface the update notice last — past PASS/FAIL, past audit
-    # finalize — so it never hides scan results behind version chatter.
-    if update_check is not None:
-        notice = update_check.notice()
-        if notice:
-            print(notice, file=sys.stderr)
 
     return exit_code
 
@@ -4343,6 +4313,30 @@ def _show_logo_easter_egg() -> int:
     return EXIT_SUCCESS
 
 
+def _run_with_update_notice(
+    handler: Callable[[argparse.Namespace], int], args: argparse.Namespace,
+) -> int:
+    """Run a command, then print the update notice if a newer Argus is out.
+
+    The notice comes last so it never hides results, and goes to stderr so
+    it never mixes into JSON, completion scripts or MCP traffic. ``finally``
+    covers commands that end through ``sys.exit`` or Ctrl-C.
+    """
+    from argus.update_check import start_background_check
+    update_check = start_background_check(args)
+    try:
+        return handler(args)
+    finally:
+        notice = update_check.notice() if update_check else None
+        if notice:
+            # A closed pipe (``argus report | head``) must not turn the
+            # notice into a crash or a different exit code.
+            with contextlib.suppress(OSError, ValueError):
+                sys.stdout.flush()
+            with contextlib.suppress(OSError, ValueError):
+                print(notice, file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> None:
     """CLI entry point. Parse arguments and dispatch to the appropriate subcommand."""
     # Intercept `argus scan <name> --help` before argparse exits
@@ -4387,7 +4381,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(raw_args)
 
     if args.command is None:
-        sys.exit(_run_bare_argus(parser))
+        sys.exit(_run_with_update_notice(lambda _args: _run_bare_argus(parser), args))
 
     handlers = {
         "init": cmd_init,
@@ -4411,4 +4405,4 @@ def main(argv: list[str] | None = None) -> None:
         parser.print_help()
         sys.exit(EXIT_ERROR)
 
-    sys.exit(handler(args))
+    sys.exit(_run_with_update_notice(handler, args))

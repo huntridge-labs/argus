@@ -8,6 +8,8 @@ job (scanning) must keep working under every degraded condition.
 
 import argparse
 import json
+import sys
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -15,7 +17,7 @@ from urllib.error import URLError
 
 import pytest
 
-from argus import update_check
+from argus import cli, update_check
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -409,3 +411,189 @@ class TestStartBackgroundCheck:
             check = update_check.start_background_check(_ns())
             assert check is not None
             assert check.notice(timeout=1.0) is None
+
+
+# ──────────────────────────────────────────────────────────────────
+# Retry window: failed lookups are cached too                      #
+# ──────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def cache_path(tmp_path, monkeypatch):
+    path = tmp_path / "argus" / "update-check.json"
+    monkeypatch.setattr(update_check, "_cache_path", lambda: path)
+    monkeypatch.setattr(update_check, "__version__", "1.0.0")
+    return path
+
+
+def _ago(**delta) -> str:
+    return (datetime.now(timezone.utc) - timedelta(**delta)).isoformat()
+
+
+class TestRetryWindow:
+
+    def test_failed_fetch_is_not_retried_right_away(self, cache_path):
+        with patch("argus.update_check.fetch_latest_version", return_value=None) as fetch:
+            assert update_check.cached_latest_version() is None
+            assert update_check.cached_latest_version() is None
+        assert fetch.call_count == 1
+
+    def test_failed_fetch_is_retried_after_the_window(self, cache_path):
+        cache_path.parent.mkdir()
+        cache_path.write_text(json.dumps({"attempted_at": _ago(hours=2)}))
+        with patch("argus.update_check.fetch_latest_version", return_value="1.1.0"):
+            assert update_check.cached_latest_version() == "1.1.0"
+
+    def test_failed_refresh_keeps_the_known_version(self, cache_path):
+        cache_path.parent.mkdir()
+        cache_path.write_text(json.dumps({
+            "checked_at": _ago(days=2), "latest_version": "1.1.0",
+        }))
+        with patch("argus.update_check.fetch_latest_version", return_value=None):
+            assert update_check.cached_latest_version() == "1.1.0"
+        assert json.loads(cache_path.read_text())["latest_version"] == "1.1.0"
+
+    def test_attempt_is_recorded_before_the_request(self, cache_path):
+        """The process can exit mid-request, so recording it after is too late."""
+        def fetch():
+            assert "attempted_at" in json.loads(cache_path.read_text())
+            return None
+
+        with patch("argus.update_check.fetch_latest_version", side_effect=fetch) as mock:
+            update_check.cached_latest_version()
+        mock.assert_called_once()
+
+    def test_cache_that_is_not_an_object_is_ignored(self, cache_path):
+        cache_path.parent.mkdir()
+        cache_path.write_text("[]")
+        with patch("argus.update_check.fetch_latest_version", return_value="1.1.0"):
+            assert update_check.cached_latest_version() == "1.1.0"
+
+
+# ──────────────────────────────────────────────────────────────────
+# Every command shows the notice (#778)                            #
+# ──────────────────────────────────────────────────────────────────
+
+
+NOTICE = "A new release of argus-security is available: 1.0.0 → 1.1.0"
+COMMANDS = [
+    "init", "scan", "classify", "collect", "report", "validate",
+    "mcp", "completion", "cache", "sbom", "view",
+]
+
+
+def _run_main(argv) -> int:
+    with pytest.raises(SystemExit) as exc:
+        cli.main(argv)
+    return exc.value.code
+
+
+class TestNoticeOnEveryCommand:
+
+    @pytest.fixture(autouse=True)
+    def _enabled(self, cache_path, monkeypatch):
+        monkeypatch.delenv("ARGUS_NO_UPDATE_CHECK", raising=False)
+        monkeypatch.setattr(update_check, "fetch_latest_version", lambda: "1.1.0")
+
+    def test_the_command_list_is_complete(self):
+        assert set(COMMANDS) <= set(cli._subcommand_choices(cli.build_parser()))
+        built_in = {name[4:] for name in vars(cli) if name.startswith("cmd_")}
+        assert built_in == set(COMMANDS)
+
+    @pytest.mark.parametrize("command", COMMANDS)
+    def test_notice_is_last_on_stderr(self, command, monkeypatch, capsys):
+        def handler(_args):
+            print("result")
+            print("command detail", file=sys.stderr)
+            return 1
+
+        monkeypatch.setattr(cli, f"cmd_{command}", handler)
+        required = {
+            "cache": ["info"], "collect": ["results"], "completion": ["bash"],
+            "report": ["json"], "sbom": ["inspect", "x.json"],
+        }
+        argv = [command, *required.get(command, [])]
+
+        assert _run_main(argv) == 1
+        out, err = capsys.readouterr()
+        assert out == "result\n"
+        assert err.count(NOTICE) == 1
+        assert err.index("command detail") < err.index(NOTICE)
+
+    def test_real_quick_command_keeps_stdout_clean(self, monkeypatch, capsys):
+        assert _run_main(["completion", "bash"]) == 0
+        with_notice = capsys.readouterr()
+        monkeypatch.setenv("ARGUS_NO_UPDATE_CHECK", "1")
+        assert _run_main(["completion", "bash"]) == 0
+        without = capsys.readouterr()
+
+        assert NOTICE in with_notice.err
+        assert NOTICE not in without.err
+        assert with_notice.out == without.out
+
+    def test_bare_argus(self, monkeypatch, capsys):
+        monkeypatch.setattr(cli, "_run_bare_argus", lambda _parser: 0)
+        assert _run_main([]) == 0
+        assert NOTICE in capsys.readouterr().err
+
+    def test_command_that_exits_itself(self, monkeypatch, capsys):
+        monkeypatch.setattr(cli, "cmd_validate", lambda _args: sys.exit(3))
+        assert _run_main(["validate"]) == 3
+        assert capsys.readouterr().err.count(NOTICE) == 1
+
+    @pytest.mark.parametrize("argv", [
+        ["scan", "--quiet"], ["validate", "--no-update-check"],
+    ])
+    def test_opt_out_flags(self, argv, monkeypatch, capsys):
+        monkeypatch.setattr(cli, f"cmd_{argv[0]}", lambda _args: 0)
+        assert _run_main(argv) == 0
+        assert capsys.readouterr().err == ""
+
+    def test_opt_out_env_var(self, monkeypatch, capsys):
+        monkeypatch.setenv("ARGUS_NO_UPDATE_CHECK", "1")
+        monkeypatch.setattr(cli, "cmd_validate", lambda _args: 0)
+        assert _run_main(["validate"]) == 0
+        assert capsys.readouterr().err == ""
+
+    def test_opt_out_dev_install(self, monkeypatch, capsys):
+        monkeypatch.setattr(update_check, "__version__", "1.0.0.dev0+gabc")
+        monkeypatch.setattr(cli, "cmd_validate", lambda _args: 0)
+        assert _run_main(["validate"]) == 0
+        assert capsys.readouterr().err == ""
+
+    def test_offline_is_silent(self, monkeypatch, capsys):
+        monkeypatch.setattr(update_check, "fetch_latest_version", lambda: None)
+        monkeypatch.setattr(cli, "cmd_validate", lambda _args: 0)
+        assert _run_main(["validate"]) == 0
+        assert capsys.readouterr().err == ""
+
+    def test_hung_request_is_abandoned_and_not_repeated(self, monkeypatch, capsys):
+        release = threading.Event()
+        calls = []
+
+        def hang():
+            calls.append(1)
+            release.wait(10)
+
+        monkeypatch.setattr(update_check, "fetch_latest_version", hang)
+        monkeypatch.setattr(update_check.BackgroundCheck.notice, "__defaults__", (0.05,))
+        monkeypatch.setattr(cli, "cmd_validate", lambda _args: 0)
+        try:
+            assert _run_main(["validate"]) == 0
+            assert _run_main(["validate"]) == 0
+        finally:
+            release.set()
+        assert len(calls) == 1
+        assert capsys.readouterr().err == ""
+
+    def test_closed_stdout_does_not_change_the_exit_code(self, monkeypatch):
+        class _Closed:
+            def write(self, *_args):
+                raise BrokenPipeError
+
+            flush = write
+
+        monkeypatch.setattr(cli, "cmd_validate", lambda _args: 2)
+        monkeypatch.setattr(sys, "stdout", _Closed())
+        monkeypatch.setattr(sys, "stderr", _Closed())
+        assert _run_main(["validate"]) == 2
