@@ -134,7 +134,7 @@ runs:
       # right behavior: a user who pins `scanner-zap@0.7.2` gets the SDK's
       # 0.7.2 ZAP pre-pull fix without any additional version-floor plumbing.
       # See scanner-container/action.yml for the full rationale.
-      run: pip install "${{ github.action_path }}/../../.."
+      run: python "${{ github.action_path }}/../setup-argus/install.py"
 
     - name: Run ZAP via Argus SDK
       id: scan

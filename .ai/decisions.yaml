@@ -922,7 +922,10 @@ decisions:
       \   ``argus/`` package).\n\nThe choice has knock-on effects across release coordination,\nversion\
       \ pinning, and air-gapped GHES deployments.\n"
     decision: "Every SDK-using wrapper installs the Argus SDK from its own\ncomposite checkout via:\n\n\
-      \    pip install \"${{ github.action_path }}/../../..\"\n\nThe legacy ``pip install pyyaml`` pattern\
+      \    python \"${{ github.action_path }}/../setup-argus/install.py\"\n\nThe script gives pip the exact\
+      \ versions and checksums from uv.lock,\nfor the dependencies and for the setuptools that builds\
+      \ Argus. It\nreplaced a plain ``pip install \"${{ github.action_path }}/../../..\"``,\nwhich took\
+      \ the newest release of each dependency at that moment.\n\nThe legacy ``pip install pyyaml`` pattern\
       \ (which relied on a\n``bin/argus`` shim that added the repo root to ``sys.path``)\nis removed;\
       \ the shim itself is deleted in PR #126.\n\nWrappers that don't use the SDK (e.g. scanner-dependency-review,\n\
       scanner-codeql, scanner-syft, *-summary aggregators) are exempt —\nthey wrap GitHub-native or non-SDK\
@@ -977,7 +980,8 @@ decisions:
       - Action ref @<ref> implicitly pins the SDK to the same ref. No second pin to maintain.
       - Action releases never block on PyPI publish. Tag the repo, the action consumes it.
       - Air-gapped GHES setups mirror only the repo. No private PyPI mirror needed (transitive deps still
-        need a Python package source, but that's a runner-level decision the admin already makes).
+        need a Python package source, but that's a runner-level decision the admin already makes. It must
+        serve the same files as PyPI, or the checksums won't match).
       - Each runner job clones the argus repo once per action ref it uses (deduped if multiple actions
         share a ref). Cheap — same as any other composite action.
       - Removes the ``bin/argus`` shim entirely. Pip's ``[project.scripts]`` entry (``argus = "argus.cli:main"``)

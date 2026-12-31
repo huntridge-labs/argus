@@ -168,12 +168,7 @@ runs:
 
         echo "Generating human-readable SBOM table..."
 
-        # Install syft if not available (GHES compatibility)
-        if ! command -v syft &> /dev/null; then
-          echo "Installing Syft..."
-          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
-        fi
-
+        # The pinned sbom-action step above put its own Syft on PATH.
         syft "$TARGET" -o table > "$OUTPUT_DIR/sbom-${PREFIX}.txt" 2>/dev/null || echo "Table generation failed" > "$OUTPUT_DIR/sbom-${PREFIX}.txt"
 
         echo "Generated table output"

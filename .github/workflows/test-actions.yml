@@ -16,6 +16,8 @@ on:
       - '.github/actions/**'
       - '.github/workflows/**'
       - 'tests/fixtures/**'
+      # The actions install Argus from this list.
+      - 'uv.lock'
   merge_group:
   workflow_dispatch:
     inputs:
@@ -239,7 +241,7 @@ jobs:
         env:
           FORBIDDEN_PYYAML_REGEX: "^[[:space:]]*run:[[:space:]]+pip install pyyaml"
           FORBIDDEN_PYPI_REGEX: "^[[:space:]]*run:[[:space:]]+pip install ['\"]?argus-security"
-          REQUIRED_SUBSTRING: "github.action_path }}/../../.."
+          REQUIRED_SUBSTRING: "github.action_path }}/../setup-argus/install.py"
         run: |
           set -euo pipefail
           # Wrappers that don't call ``argus scan`` (codeql, dependency-
@@ -287,7 +289,7 @@ jobs:
           done
           exit $fail
 
-      - name: End-to-end smoke — pip install <repo-root> works
+      - name: End-to-end smoke — the locked install works
         # ARGUS_NO_UPDATE_CHECK=1 disables the background PyPI poll
         # daemon thread that races C-extension imports on hosted
         # Python 3.13.13 (the suspected root cause of the SIGSEGV
@@ -298,7 +300,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m venv /tmp/install-smoke
-          /tmp/install-smoke/bin/pip install --quiet "$PWD"
+          /tmp/install-smoke/bin/python .github/actions/setup-argus/install.py
           version=$(/tmp/install-smoke/bin/argus --version)
           echo "Installed: $version"
 

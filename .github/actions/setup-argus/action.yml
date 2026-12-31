@@ -15,13 +15,7 @@ runs:
   steps:
     - name: Install Argus SDK from the pinned checkout
       shell: bash
-      run: |
-        set -euo pipefail
-        # github.action_path is .github/actions/setup-argus inside the
-        # fetched argus repo; the repo root (pyproject.toml + the argus/
-        # package) is three levels up.
-        ROOT="$(cd "${{ github.action_path }}/../../.." && pwd)"
-        pip install --quiet "$ROOT"
+      run: python "${{ github.action_path }}/install.py"
 
 branding:
   icon: 'download'

@@ -527,14 +527,17 @@ ADR-019 in `.ai/decisions.yaml` for the full rationale):
   # implicitly pins the SDK version to the same tag) and sidesteps the
   # PyPI-release lag that would break ``pip install argus-security>=X``
   # for consumers until after the release ships.
-  run: pip install "${{ github.action_path }}/../../.."
+  run: python "${{ github.action_path }}/../setup-argus/install.py"
 ```
+
+`install.py` installs Argus from the checkout. Its dependencies, and the
+setuptools that builds it, come from `uv.lock` with exact versions and
+checksums.
 
 When `uses: org/argus/.github/actions/<wrapper>@<ref>` resolves on a
 runner, GitHub clones the entire repo at `<ref>` into
-`_actions/.../<ref>/`. `${{ github.action_path }}/../../..` is that
-clone root, which contains `pyproject.toml` and the `argus/` package —
-pip-installable directly. Don't replace this with `pip install
+`_actions/.../<ref>/`. `install.py` finds that clone root, which contains
+`pyproject.toml`, `uv.lock` and the `argus/` package. Don't replace this with `pip install
 argus-security==<X>`: action releases would block on the PyPI publish
 landing first, and air-gapped GHES setups would also need a private
 PyPI mirror in addition to the repo mirror.
