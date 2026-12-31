@@ -39,7 +39,7 @@ OFFICIAL_IMAGES = {
     "osv-scanner": "ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612",
     # Upstream re-pushes version tags on rebuilds (2.17.0 moved three times),
     # so `manifest inspect` of tag@digest stops verifying even though the
-    # pinned digest still pulls. check_container_images flags that on
+    # pinned digest still pulls. check_container_images warns about that on
     # purpose (confirm the vendor pushed it, then re-pin); platform reads
     # go through `container_runtime.manifest_ref` and ask about the digest
     # alone.

@@ -991,9 +991,9 @@ errors:
     symptom: No module named 'mcp.server.fastmcp'|collected 0 items / 1 error|ERROR collecting argus/tests/test_mcp.py
   MANIFEST_VERIFICATION_FAILED_FOR_DIGEST_THIRD_PARTY_TAG_REPUSHED_UNDER_US:
     category: ci
-    context: 'check_container_images reports "manifest verification failed for
-      digest" on a THIRD-PARTY image (not one of ours), so the Unit Tests job
-      goes red on main with no code change behind it. Distinct from
+    context: 'check_container_images warns that a THIRD-PARTY tag moved (not one
+      of ours). Before ADR-774 this failed instead, so the Unit Tests job went
+      red on main with no code change behind it. Distinct from
       MANIFEST_UNKNOWN..., which is our own release pipeline failing to promote
       a tag: here the tag resolves fine and it is the pinned digest that has
       gone missing.
@@ -1014,8 +1014,10 @@ errors:
       ghcr.io/zaproxy/zaproxy:2.17.0 does the same on maintainer-dispatched
       "Release Main Docker" rebuilds.
 
-      Only check_container_images (and the release gate) should trip on
-      this; it is a deliberate supply-chain tripwire. Runtime manifest reads
+      Only check_container_images (and the release gate) should report
+      this; it is a deliberate supply-chain tripwire. It is a warning while
+      the pinned digest still resolves, and a failure for our own images or
+      when the digest is gone (ADR-774). Runtime manifest reads
       (container_runtime.detect_image_platforms) and the E2E "image resolves"
       tests go through container_runtime.manifest_ref, which drops the tag
       and asks about the pinned digest alone, so a moved tag no longer
@@ -1025,15 +1027,15 @@ errors:
       (.github/renovate.json customManagers[0], group container-images), and it
       is scheduled every weekday morning — but minimumReleaseAge is 7 days, so
       it will not propose a digest until the re-push is a week old, and the
-      group sets automerge:false. That cooldown, not the schedule, is why a
-      re-push can leave main red for up to a week.
+      group sets automerge:false. That cooldown, not the schedule, is why the
+      warning can stay for a week or more.
 
       '
     solution:
       steps:
       - 'Resolve the live digest: docker buildx imagetools inspect <image>:<tag> (or docker manifest inspect) and read the index Digest. With no docker daemon available, GET the registry manifest with an anonymous token and read the docker-content-digest response header.'
       - 'Cross-check provenance before trusting it — do not just take whatever the registry now serves. For Docker Hub: curl -s https://hub.docker.com/v2/repositories/<ns>/<repo>/tags/<tag> and confirm digest, last_updated, and last_updater_username look like the vendor''s normal release path.'
-      - Re-pin in argus/containers.py, then run python -m scripts.ci.check_container_images and require "All images resolve" across the whole manifest, not just the one you touched.
+      - Re-pin in argus/containers.py, then run python -m scripts.ci.check_container_images and require "All pinned images resolve" with no moved-tag warning across the whole manifest, not just the one you touched.
       note: 'Still confirm the pusher before bumping — a moved tag is exactly
         what a supply-chain attack would also look like, and treating the
         re-pin as routine housekeeping is how a poisoned re-push gets waved
@@ -1045,7 +1047,7 @@ errors:
 
         '
       reference: argus/containers.py + scripts/ci/check_container_images.py + .github/renovate.json (customManagers, container-images group)
-    symptom: manifest verification failed for digest|N image(s) failed manifest check|Unit Tests red on main with no relevant diff
+    symptom: Container tag moved|manifest verification failed for digest|N image(s) failed manifest check|Unit Tests red on main with no relevant diff
   VEX_STATEMENT_NOT_APPLIED_PURL_SPELLING:
     category: ci
     context: 'A finding covered by a not_affected statement in a VEX document

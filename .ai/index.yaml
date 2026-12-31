@@ -115,6 +115,7 @@ keys:
   - ADR-638
   - ADR-665
   - ADR-688
+  - ADR-774
   errors:
   - ACTION__NOT_FOUND
   - CODEQL_SUMMARY_INVALID_INT_VALUE

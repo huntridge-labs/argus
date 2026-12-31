@@ -158,3 +158,47 @@ class TestExitCodes:
     def test_missing_docker_is_skipped_not_failed(self, monkeypatch):
         monkeypatch.setattr(cci.shutil, "which", lambda _cmd: None)
         assert cci.main([]) == 2
+
+
+class TestMovedTag:
+    """A re-pushed vendor tag warns; anything worse still fails (#774)."""
+
+    MOVED = "manifest verification failed for digest sha256:aaa"
+    PIN = "ghcr.io/zaproxy/zaproxy:2.17.1@sha256:aaa"
+    BY_DIGEST = "ghcr.io/zaproxy/zaproxy@sha256:aaa"
+
+    @pytest.fixture(autouse=True)
+    def _stub_environment(self, monkeypatch):
+        monkeypatch.setattr(cci.shutil, "which", lambda _cmd: "/usr/bin/docker")
+        monkeypatch.setattr(cci.time, "sleep", lambda _s: None)
+        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+
+    def _run(self, monkeypatch, by_digest, custom=False, argv=()):
+        import argus.containers as containers
+
+        images = {"zap": self.PIN}
+        monkeypatch.setattr(containers, "OFFICIAL_IMAGES", {} if custom else images)
+        monkeypatch.setattr(containers, "CUSTOM_IMAGES", images if custom else {})
+        answers = {self.PIN: _proc(1, self.MOVED), self.BY_DIGEST: by_digest}
+        monkeypatch.setattr(cci, "inspect", answers.__getitem__)
+        return cci.main(list(argv))
+
+    def test_third_party_warns_and_passes(self, monkeypatch, capsys):
+        assert self._run(monkeypatch, _proc(0)) == 0
+        assert "no longer matches its tag" in capsys.readouterr().out
+
+    def test_warning_is_an_annotation_on_github(self, monkeypatch, capsys):
+        monkeypatch.setenv("GITHUB_ACTIONS", "true")
+        assert self._run(monkeypatch, _proc(0)) == 0
+        assert "::warning title=Container tag moved::zap" in capsys.readouterr().out
+
+    def test_own_image_still_fails(self, monkeypatch):
+        """The release gate uses this to catch a tag that was not promoted."""
+        assert self._run(monkeypatch, _proc(0), custom=True) == 1
+
+    def test_missing_digest_still_fails(self, monkeypatch):
+        gone = _proc(1, "manifest unknown")
+        assert self._run(monkeypatch, gone, argv=["--tolerate-registry-errors"]) == 1
+
+    def test_unreachable_digest_lookup_is_not_a_pass(self, monkeypatch):
+        assert self._run(monkeypatch, _proc(1, "toomanyrequests: rate limit")) == 1
