@@ -1,13 +1,35 @@
 """Gitleaks secrets scanner."""
 
 import json
+import re
 import shutil
+import subprocess
 from pathlib import Path
 
 from argus.containers import get_image
 from argus.core.models import Finding, ScanResult, Severity
 from argus.core.scanner_template import ScanPaths, run_subprocess_scan, workspace_file
 from argus.core.version import parse_tool_version
+
+
+# gitleaks logs a failed git call as ``ERR [git] fatal: ...`` and still exits 0.
+_GIT_ERROR = re.compile(r"\[git\] (?:fatal|error):[^\n\x1b]*")
+
+
+def _in_git_work_tree(path: str) -> bool:
+    """True when ``git`` itself accepts ``path`` as inside a work tree.
+
+    Any failure (no git, dubious ownership, not a repository) counts as
+    False, so the scan falls back to reading files with ``--no-git``.
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "-C", path, "rev-parse", "--is-inside-work-tree"],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0 and proc.stdout.strip() == "true"
 
 
 class GitleaksScanner:
@@ -41,10 +63,30 @@ class GitleaksScanner:
             "--report-path", paths.output,
             "--exit-code", "0",
         ]
+        if not self._scans_git_history(paths):
+            args.append("--no-git")
         config_file = config.get("config_file")
         if config_file:
             args.extend(["--config", workspace_file(paths.workspace, config_file)])
         return args
+
+    @staticmethod
+    def _scans_git_history(paths: ScanPaths) -> bool:
+        """Whether gitleaks can read git history for this scan.
+
+        Without a repository, ``detect`` prints a git error, exits 0 and
+        writes an empty report. In a container only the scan root is
+        mounted, so its own ``.git`` directory has to be there.
+        """
+        host = paths.host_workspace or paths.workspace
+        if paths.host_workspace and paths.workspace != paths.host_workspace:
+            return (Path(host) / ".git").is_dir()
+        return _in_git_work_tree(host)
+
+    def stderr_failure(self, stderr: str) -> str | None:
+        """A failed git call means the history was not scanned."""
+        match = _GIT_ERROR.search(stderr)
+        return f"gitleaks could not read git history: {match.group(0)}" if match else None
 
     def is_available(self) -> bool:
         """Check if Gitleaks is installed."""
